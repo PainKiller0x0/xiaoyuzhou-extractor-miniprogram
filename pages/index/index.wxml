@@ -80,6 +80,15 @@
           </block>
         </view>
       </view>
+
+      <view class="highlights-status-card content-card-base" wx:elif="{{isLoadingHighlights}}">
+        <text class="highlights-status-text">✨ 正在生成本期高光...</text>
+      </view>
+
+      <view class="highlights-status-card content-card-base" wx:elif="{{highlightError}}">
+        <text class="highlights-status-text">{{highlightError}}</text>
+        <button class="highlights-retry-btn" bindtap="onRetryHighlightsTap">重新生成</button>
+      </view>
       
       <view class="shownote-card content-card-base" wx:if="{{shownote}}">
         <view class="shownote-header">

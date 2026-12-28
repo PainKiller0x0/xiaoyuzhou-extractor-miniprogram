@@ -1,0 +1,81 @@
+<view class="poster-panel-overlay" bindtap="onCloseTap">
+  <view class="poster-panel-content" catchtap="preventClose" style="padding-bottom: {{safeAreaBottom + 28}}rpx;">
+    <view class="poster-panel-header">
+      <text class="poster-panel-title">生成分享海报</text>
+      <view class="poster-panel-close" bindtap="onCloseTap"><text>✕</text></view>
+    </view>
+
+    <!-- 版式切换 -->
+    <view class="poster-mode-bar">
+      <view
+        class="poster-mode-item {{posterMode === item.id ? 'poster-mode-item--active' : ''}}"
+        wx:for="{{posterModes}}"
+        wx:key="id"
+        data-mode="{{item.id}}"
+        bindtap="onSelectModeTap"
+      >
+        <text>{{item.name}}</text>
+      </view>
+    </view>
+
+    <!-- 主题切换 -->
+    <view class="poster-template-bar">
+      <view
+        class="poster-template-item {{posterTemplate === item.id ? 'poster-template-item--active' : ''}}"
+        wx:for="{{posterTemplates}}"
+        wx:key="id"
+        data-template="{{item.id}}"
+        bindtap="onSelectTemplateTap"
+      >
+        <text>{{item.name}}</text>
+      </view>
+    </view>
+
+    <!-- 2D Canvas 本地绘制高清真图预览舞台 -->
+    <view class="poster-preview-stage">
+      <view class="poster-preview-box" wx:if="{{previewUrl}}">
+        <image
+          class="poster-real-image"
+          src="{{previewUrl}}"
+          style="width: {{previewWidthRpx}}rpx; height: {{previewHeightRpx}}rpx;"
+          mode="aspectFit"
+          bindtap="onPreviewTap"
+        ></image>
+        <view class="poster-rendering-badge" wx:if="{{isRendering}}">
+          <text>渲染中...</text>
+        </view>
+      </view>
+
+      <view class="poster-preview-skeleton" wx:elif="{{isRendering}}">
+        <view class="poster-skeleton-dot"></view>
+        <text class="poster-skeleton-text">本地绘制高清预览...</text>
+      </view>
+
+      <view class="poster-preview-error" wx:elif="{{previewError}}" bindtap="onRetryPreviewTap">
+        <text class="poster-error-msg">{{previewError}}</text>
+        <text class="poster-error-retry">点击重试</text>
+      </view>
+    </view>
+
+    <text class="poster-preview-tip">点击海报可全屏放大 · 本地绘制 100% 还原成图</text>
+
+    <!-- 预览大图 / 保存到相册双按钮 -->
+    <view class="poster-action-row">
+      <button
+        class="poster-action-btn poster-action-btn--secondary"
+        bindtap="onPreviewTap"
+        disabled="{{isSaving}}"
+      >
+        <text>预览大图</text>
+      </button>
+      <button
+        class="poster-action-btn poster-action-btn--primary"
+        bindtap="onSaveTap"
+        loading="{{isSaving}}"
+        disabled="{{isSaving}}"
+      >
+        <text>{{isSaving ? '保存中...' : '保存到相册'}}</text>
+      </button>
+    </view>
+  </view>
+</view>

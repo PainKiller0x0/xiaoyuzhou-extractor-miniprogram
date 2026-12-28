@@ -1,4 +1,7 @@
 {
-  "usingComponents": {},
+  "usingComponents": {
+    "episode-detail": "/components/episode-detail/episode-detail",
+    "poster-modal": "/components/poster-modal/poster-modal"
+  },
   "navigationBarTitleText": "摘星译"
 }

@@ -64,6 +64,7 @@ function dedupeHistoryList(items) {
       if (!existing.podcastName && item.podcastName) existing.podcastName = item.podcastName;
       if (!existing.platform && item.platform) existing.platform = item.platform;
       if (existing.platformLabel === '播客' && item.platformLabel) existing.platformLabel = item.platformLabel;
+      if (!existing.time && item.time) existing.time = item.time;
     } else {
       result.push(Object.assign({}, item));
     }
@@ -100,12 +101,27 @@ function writeHistoryList(list) {
 /**
  * 保存/置顶一条剪藏记录，保留已有收藏状态；超出上限时优先保留所有收藏记录
  * @param {object} entry 条目信息
+ * @param {{keepExistingTime?: boolean}} options 可选配置（keepExistingTime 为 true 时沿用已有记录时间）
  * @returns {Array<object>} 更新后的列表
  */
-function saveHistoryItem(entry) {
+function saveHistoryItem(entry, options = {}) {
   const list = getHistoryList();
   const normalizedEntry = normalizeHistoryItem(entry);
   if (!normalizedEntry) return list;
+
+  // 查找已存在的同一单集记录，避免切换收藏等操作丢失原始提取时间
+  const existingMatch = list.find((kept) =>
+    (normalizedEntry.sourceUrl && kept.sourceUrl && normalizedEntry.sourceUrl === kept.sourceUrl) ||
+    (normalizedEntry.url && kept.url && normalizedEntry.url === kept.url) ||
+    (normalizedEntry.key && kept.key && normalizedEntry.key === kept.key)
+  );
+  if (!normalizedEntry.time) {
+    if (options.keepExistingTime && existingMatch && existingMatch.time) {
+      normalizedEntry.time = existingMatch.time;
+    } else {
+      normalizedEntry.time = formatHistoryTime(new Date());
+    }
+  }
 
   const merged = dedupeHistoryList([normalizedEntry, ...list]);
   if (merged.length > MAX_HISTORY) {

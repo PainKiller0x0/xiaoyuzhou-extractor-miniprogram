@@ -56,11 +56,11 @@ const POSTER_THEMES = {
     quoteBg: '#fff2d8',
     summaryBg: '#fbf4e7',
     summaryLabel: '#5c4427',
-    summaryText: '#6f593f',
+    summaryText: '#594630',
     accent: '#d9973f',
     quoteMark: '#f2d8aa',
     quoteText: '#2c231b',
-    tagText: '#8b6a42',
+    tagText: '#785832',
     tagBg: '#f8ead2',
     divider: '#eadcc8',
     footerPrimary: '#8b6a42',
@@ -70,6 +70,22 @@ const POSTER_THEMES = {
 
 // 中文避头标点正则，避免逗号、句号等标点落在行首
 const NO_LINE_START_REGEX = /^[，。！？、；：）》】”’,.!?;:\])]/;
+
+// 远程封面本地临时路径内存缓存（最多保留 20 条），切换主题/版式时免重复下载
+const REMOTE_IMAGE_LOCAL_CACHE = new Map();
+const MAX_IMAGE_CACHE_SIZE = 20;
+
+function setRemoteImageCache(src, localPath) {
+  if (!src || !localPath) return;
+  if (REMOTE_IMAGE_LOCAL_CACHE.has(src)) {
+    REMOTE_IMAGE_LOCAL_CACHE.delete(src);
+  }
+  REMOTE_IMAGE_LOCAL_CACHE.set(src, localPath);
+  if (REMOTE_IMAGE_LOCAL_CACHE.size > MAX_IMAGE_CACHE_SIZE) {
+    const oldestKey = REMOTE_IMAGE_LOCAL_CACHE.keys().next().value;
+    REMOTE_IMAGE_LOCAL_CACHE.delete(oldestKey);
+  }
+}
 
 function wrapTextWithPunctuation(ctx, text, maxWidth, maxLines = 0) {
   const input = String(text || '').replace(/\r/g, '').trim();
@@ -127,18 +143,42 @@ function drawRoundRect(ctx, x, y, w, h, r) {
 
 function loadCanvasImage(canvas, src) {
   return new Promise((resolve) => {
-    const createAndLoad = (targetSrc) => {
+    const createAndLoad = (targetSrc, onFail) => {
       const img = canvas.createImage();
       img.onload = () => resolve(img);
-      img.onerror = () => resolve(null);
+      img.onerror = () => {
+        if (typeof onFail === 'function') {
+          onFail();
+        } else {
+          resolve(null);
+        }
+      };
       img.src = targetSrc;
     };
-    if (typeof src === 'string' && /^https?:\/\//i.test(src) && typeof wx.getImageInfo === 'function') {
+
+    const fetchRemoteAndLoad = () => {
       wx.getImageInfo({
         src,
-        success: (info) => createAndLoad(info.path || src),
+        success: (info) => {
+          const localPath = info.path || src;
+          if (info.path) setRemoteImageCache(src, info.path);
+          createAndLoad(localPath);
+        },
         fail: () => createAndLoad(src)
       });
+    };
+
+    if (typeof src === 'string' && /^https?:\/\//i.test(src) && typeof wx.getImageInfo === 'function') {
+      const cachedPath = REMOTE_IMAGE_LOCAL_CACHE.get(src);
+      if (cachedPath) {
+        // 优先使用本地缓存路径，若临时文件被系统清理则回退重新下载
+        createAndLoad(cachedPath, () => {
+          REMOTE_IMAGE_LOCAL_CACHE.delete(src);
+          fetchRemoteAndLoad();
+        });
+        return;
+      }
+      fetchRemoteAndLoad();
     } else {
       createAndLoad(src);
     }

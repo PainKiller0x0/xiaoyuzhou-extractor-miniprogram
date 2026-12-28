@@ -1,23 +1,39 @@
-// pages/index/index.js - v0.8.0 精简首页（多平台输入提取 + 最近剪藏 + 收藏抽屉）
+// pages/index/index.js - v0.8.0 极简首页 + 同页 page-container 底部秒弹详情 + Canvas 真图高清海报
 const {
   API_BASE,
+  CLIENT_VERSION,
+  TONGYI_ARTICLE_URL,
   cleanPodcastTitle,
   getPlatformInfo,
   extractEpisodeUrl,
-  getSafeAreaMetrics
+  buildShownoteState,
+  getSafeAreaMetricsSync,
+  parseTagsText
 } = require('../../utils/podcast');
 const {
   getHistoryList,
   saveHistoryItem,
+  isItemStarred,
   toggleHistoryStar,
   removeHistoryItem,
   clearHistory,
   getCachedExtractResult,
   setCachedExtractResult
 } = require('../../utils/storage');
+const { buildMarkdownNote } = require('../../utils/export');
+const {
+  POSTER_TEMPLATES,
+  POSTER_MODES,
+  drawPosterToTempFile,
+  savePosterToAlbum
+} = require('../../utils/poster');
+
+const POSTER_PREVIEW_MAX_W = 460;
+const POSTER_PREVIEW_MAX_H = 740;
 
 Page({
   data: {
+    // 首页状态
     inputValue: '',
     lastInputValue: '',
     isLoading: false,
@@ -31,36 +47,97 @@ Page({
     starredCount: 0,
     displayedHistory: [],
     historyTab: 'all',
-    showHistoryPopup: false
+    showHistoryPopup: false,
+
+    // 同页详情弹层状态
+    showResultSheet: false,
+    isShareLanding: false,
+    isLoadingDetail: false,
+    pageError: '',
+    pageErrorCode: '',
+    sourceUrl: '',
+    resultUrl: '',
+    podcastTitle: '',
+    podcastCover: '',
+    podcastName: '',
+    detailPlatform: '',
+    detailPlatformLabel: '播客',
+    detailStarred: false,
+    shownote: '',
+    shownotePreview: '',
+    shownoteCanExpand: false,
+    shownoteExpanded: false,
+    highlightQuote: '',
+    highlightSummary: '',
+    highlightTags: [],
+    highlightTagsText: '',
+    highlightReady: false,
+    highlightError: '',
+    isLoadingHighlights: false,
+    isEditingHighlights: false,
+
+    // 海报 2.5 真图预览弹层状态
+    showPosterPanel: false,
+    posterTemplate: 'clean',
+    posterTemplates: POSTER_TEMPLATES,
+    posterMode: 'quote',
+    posterModes: POSTER_MODES,
+    posterPreviewUrl: '',
+    posterPreviewWidthRpx: 436,
+    posterPreviewHeightRpx: 740,
+    isRenderingPosterPreview: false,
+    isSavingPoster: false,
+    posterPreviewError: ''
   },
 
-  onLoad(options) {
-    getSafeAreaMetrics(80).then((metrics) => {
-      this.setData({
-        safeAreaBottom: metrics.safeAreaBottom,
-        containerPaddingBottom: metrics.containerPaddingBottom
-      });
+  onLoad(options = {}) {
+    // 实例级状态（不参与视图渲染）
+    this._detailSessionId = 0;
+    this._posterCache = {};
+    this._posterRenderSeq = 0;
+
+    // 同步读取安全区与历史记录，避免首帧闪跳
+    const metrics = getSafeAreaMetricsSync(80);
+    const list = getHistoryList();
+    const starredCount = list.filter((item) => item.starred).length;
+    this.setData({
+      safeAreaBottom: metrics.safeAreaBottom,
+      containerPaddingBottom: metrics.containerPaddingBottom,
+      historyList: list,
+      starredCount,
+      displayedHistory: list
     });
 
-    // 兼容旧版首页带参分享链接，直接转发到独立结果页
+    // 兼容带参分享卡片直接落地首页并秒弹对应单集详情
     if (options && options.url) {
-      wx.navigateTo({
-        url: `/pages/result/result?url=${options.url}&fromShare=1`
-      });
+      let decodedUrl = '';
+      try {
+        decodedUrl = decodeURIComponent(options.url);
+      } catch (e) {
+        decodedUrl = options.url;
+      }
+      const normalizedUrl = extractEpisodeUrl(decodedUrl) || decodedUrl;
+      if (normalizedUrl) {
+        this.openResultBySourceUrl(normalizedUrl, { isShareLanding: true });
+      }
     }
   },
 
   onShow() {
     const shouldShowPaste = !this.data.isLoading && !this.data.inputValue.trim();
-    this.setData({ showPasteButton: shouldShowPaste });
-    this.refreshHistoryState();
-  },
-
-  onHide() {
-    // 页面隐藏后再静默收起抽屉，避免跳转详情页转场时抢占渲染帧
-    if (this.data.showHistoryPopup) {
-      this.setData({ showHistoryPopup: false });
+    const patch = { showPasteButton: shouldShowPaste };
+    const list = getHistoryList();
+    const starredCount = list.filter((item) => item.starred).length;
+    patch.historyList = list;
+    patch.starredCount = starredCount;
+    patch.displayedHistory = this.data.historyTab === 'starred'
+      ? list.filter((item) => item.starred)
+      : list;
+    const detailKey = this.data.sourceUrl || this.data.resultUrl;
+    if (this.data.showResultSheet && detailKey) {
+      patch.detailStarred = isItemStarred(detailKey);
     }
+    this.setData(patch);
   },
 
   refreshHistoryState(nextList) {
@@ -77,6 +154,18 @@ Page({
     });
   },
 
+  buildHistoryPatch(nextList) {
+    const list = Array.isArray(nextList) ? nextList : getHistoryList();
+    return {
+      historyList: list,
+      starredCount: list.filter((item) => item.starred).length,
+      displayedHistory: this.data.historyTab === 'starred'
+        ? list.filter((item) => item.starred)
+        : list
+    };
+  },
+
+  // --- 首页输入与提取 ---
   onInput(e) {
     const value = e.detail.value;
     this.setData({
@@ -132,10 +221,11 @@ Page({
     }
 
     const platformInfo = getPlatformInfo(urlToExtract);
-    const cachedResult = getCachedExtractResult(urlToExtract, { ignoreTtl: false });
-    if (cachedResult) {
-      // 命中本地缓存时直接置顶历史并秒进独立结果页
-      this.refreshHistoryState(saveHistoryItem({
+    const starred = isItemStarred(urlToExtract);
+    const cachedResult = getCachedExtractResult(urlToExtract, { ignoreTtl: starred });
+    if (cachedResult && cachedResult.m4aUrl) {
+      // 命中本地缓存时，单次 setData 同时清空输入框、置顶历史并秒弹底部详情
+      const nextList = saveHistoryItem({
         title: cleanPodcastTitle(cachedResult.title),
         url: cachedResult.m4aUrl,
         sourceUrl: urlToExtract,
@@ -143,9 +233,15 @@ Page({
         podcastName: cachedResult.podcastName,
         platform: cachedResult.platform || platformInfo.platform,
         platformLabel: cachedResult.platformLabel || platformInfo.platformLabel
-      }));
-      this.setData({ inputValue: '', showPasteButton: true, statusMessage: '', errorType: '' });
-      wx.navigateTo({ url: `/pages/result/result?url=${encodeURIComponent(urlToExtract)}` });
+      });
+      this.openCachedDetail(cachedResult, urlToExtract, platformInfo, starred, Object.assign({
+        inputValue: '',
+        showPasteButton: true,
+        statusMessage: '',
+        errorType: '',
+        showHistoryPopup: false,
+        isShareLanding: false
+      }, this.buildHistoryPatch(nextList)));
       return;
     }
 
@@ -177,42 +273,42 @@ Page({
 
         const resolvedPlatform = platform || platformInfo.platform;
         const resolvedInfo = getPlatformInfo(resolvedPlatform || urlToExtract);
+        const resolvedLabel = resolvedInfo.platformLabel || platformInfo.platformLabel;
         const cleanTitle = cleanPodcastTitle(title);
 
-        setCachedExtractResult(urlToExtract, {
+        const cacheData = {
           m4aUrl,
           title: cleanTitle,
           cover: cover || '',
           shownote: shownote || '',
           podcastName: podcastName || '',
           platform: resolvedPlatform,
-          platformLabel: resolvedInfo.platformLabel || platformInfo.platformLabel,
+          platformLabel: resolvedLabel,
           highlightReady: false,
           highlightQuote: '',
           highlightSummary: '',
           highlightTags: []
-        });
+        };
+        setCachedExtractResult(urlToExtract, cacheData);
 
-        this.refreshHistoryState(saveHistoryItem({
+        const nextList = saveHistoryItem({
           title: cleanTitle,
           url: m4aUrl,
           sourceUrl: urlToExtract,
           cover: cover || '',
           podcastName: podcastName || '',
           platform: resolvedPlatform,
-          platformLabel: resolvedInfo.platformLabel || platformInfo.platformLabel
-        }));
+          platformLabel: resolvedLabel
+        });
 
-        this.setData({
+        this.openCachedDetail(cacheData, urlToExtract, platformInfo, isItemStarred(urlToExtract), Object.assign({
           inputValue: '',
           showPasteButton: true,
           statusMessage: '',
-          errorType: ''
-        });
-
-        wx.navigateTo({
-          url: `/pages/result/result?url=${encodeURIComponent(urlToExtract)}`
-        });
+          errorType: '',
+          showHistoryPopup: false,
+          isShareLanding: false
+        }, this.buildHistoryPatch(nextList)));
       },
       fail: () => {
         this.setData({
@@ -258,9 +354,608 @@ Page({
     });
   },
 
+  // --- 同页详情弹层核心调度 ---
+  resetPosterState() {
+    this._posterCache = {};
+    this._posterRenderSeq += 1;
+    return {
+      showPosterPanel: false,
+      posterPreviewUrl: '',
+      posterPreviewWidthRpx: 436,
+      posterPreviewHeightRpx: 740,
+      isRenderingPosterPreview: false,
+      isSavingPoster: false,
+      posterPreviewError: ''
+    };
+  },
+
+  openCachedDetail(cached, sourceUrl, platformInfo, starred, extraPatch = {}) {
+    const sessionId = ++this._detailSessionId;
+    const resolvedInfo = getPlatformInfo(cached.platform || sourceUrl);
+    const cleanTitle = cleanPodcastTitle(cached.title);
+    const tags = Array.isArray(cached.highlightTags) ? cached.highlightTags : [];
+    const shownoteState = buildShownoteState(cached.shownote || '');
+
+    // 单次 setData 完成详情数据填充与底部弹层弹出
+    this.setData(Object.assign(
+      {},
+      this.resetPosterState(),
+      extraPatch,
+      shownoteState,
+      {
+        showResultSheet: true,
+        isLoadingDetail: false,
+        pageError: '',
+        pageErrorCode: '',
+        sourceUrl,
+        resultUrl: cached.m4aUrl,
+        podcastTitle: cleanTitle,
+        podcastCover: cached.cover || '',
+        podcastName: cached.podcastName || '',
+        detailPlatform: cached.platform || resolvedInfo.platform || platformInfo.platform,
+        detailPlatformLabel: cached.platformLabel || resolvedInfo.platformLabel || platformInfo.platformLabel,
+        detailStarred: Boolean(starred),
+        highlightReady: Boolean(cached.highlightReady),
+        highlightError: '',
+        highlightQuote: cached.highlightQuote || '',
+        highlightSummary: cached.highlightSummary || '',
+        highlightTags: tags,
+        highlightTagsText: tags.join('，'),
+        isLoadingHighlights: false,
+        isEditingHighlights: false
+      }
+    ), () => {
+      if (!cached.highlightReady && shownoteState.shownote) {
+        this.getHighlights(cleanTitle, shownoteState.shownote, sessionId);
+      }
+    });
+  },
+
+  openResultBySourceUrl(sourceUrl, options = {}) {
+    const platformInfo = getPlatformInfo(sourceUrl);
+    const starred = isItemStarred(sourceUrl);
+    const cached = getCachedExtractResult(sourceUrl, { ignoreTtl: starred });
+    const extraPatch = Object.assign({
+      showHistoryPopup: false,
+      isShareLanding: Boolean(options.isShareLanding)
+    }, options.extraPatch || {});
+
+    if (cached && cached.m4aUrl) {
+      this.openCachedDetail(cached, sourceUrl, platformInfo, starred, extraPatch);
+      return;
+    }
+
+    const sessionId = ++this._detailSessionId;
+    this.setData(Object.assign(
+      {},
+      this.resetPosterState(),
+      extraPatch,
+      buildShownoteState(''),
+      {
+        showResultSheet: true,
+        isLoadingDetail: true,
+        pageError: '',
+        pageErrorCode: '',
+        sourceUrl,
+        resultUrl: '',
+        podcastTitle: '',
+        podcastCover: '',
+        podcastName: '',
+        detailPlatform: platformInfo.platform,
+        detailPlatformLabel: platformInfo.platformLabel,
+        detailStarred: starred,
+        highlightReady: false,
+        highlightError: '',
+        highlightQuote: '',
+        highlightSummary: '',
+        highlightTags: [],
+        highlightTagsText: '',
+        isLoadingHighlights: false,
+        isEditingHighlights: false
+      }
+    ));
+    this.fetchEpisodeFromServer(sourceUrl, platformInfo, sessionId);
+  },
+
+  fetchEpisodeFromServer(sourceUrl, platformInfo, sessionId) {
+    wx.request({
+      url: `${API_BASE}/api/extractM4a`,
+      method: 'POST',
+      data: { episodeUrl: sourceUrl },
+      header: { 'content-type': 'application/json' },
+      success: (res) => {
+        if (sessionId !== this._detailSessionId) return;
+        const { success, m4aUrl, title, error, errorCode, cover, shownote, podcastName, platform } = res.data || {};
+        if (!success || !m4aUrl) {
+          this.setData({
+            pageError: error || '解析失败，请稍后重试。',
+            pageErrorCode: errorCode || 'PARSE_FAILED'
+          });
+          return;
+        }
+
+        const resolvedPlatform = platform || platformInfo.platform;
+        const resolvedInfo = getPlatformInfo(resolvedPlatform || sourceUrl);
+        const resolvedLabel = resolvedInfo.platformLabel || platformInfo.platformLabel;
+        const cleanTitle = cleanPodcastTitle(title);
+        const shownoteState = buildShownoteState(shownote || '');
+
+        this.setData(Object.assign({
+          resultUrl: m4aUrl,
+          podcastTitle: cleanTitle,
+          podcastCover: cover || '',
+          podcastName: podcastName || '',
+          detailPlatform: resolvedPlatform,
+          detailPlatformLabel: resolvedLabel,
+          highlightReady: false,
+          highlightError: ''
+        }, shownoteState), () => {
+          this.persistDetailCache();
+          const nextList = saveHistoryItem({
+            title: cleanTitle,
+            url: m4aUrl,
+            sourceUrl,
+            cover: cover || '',
+            podcastName: podcastName || '',
+            platform: resolvedPlatform,
+            platformLabel: resolvedLabel
+          });
+          this.refreshHistoryState(nextList);
+          this.setData({ detailStarred: isItemStarred(sourceUrl) });
+
+          if (shownoteState.shownote) {
+            this.getHighlights(cleanTitle, shownoteState.shownote, sessionId);
+          }
+        });
+      },
+      fail: () => {
+        if (sessionId !== this._detailSessionId) return;
+        this.setData({
+          pageError: '服务连接失败，请检查网络后重试。',
+          pageErrorCode: 'NETWORK_ERROR'
+        });
+      },
+      complete: () => {
+        if (sessionId !== this._detailSessionId) return;
+        this.setData({ isLoadingDetail: false });
+      }
+    });
+  },
+
+  getHighlights(title, shownote, sessionId) {
+    this.setData({
+      isLoadingHighlights: true,
+      highlightError: ''
+    });
+
+    wx.request({
+      url: `${API_BASE}/api/getHighlights`,
+      method: 'POST',
+      data: { title, shownote, version: CLIENT_VERSION },
+      header: { 'content-type': 'application/json' },
+      success: (res) => {
+        if (sessionId !== this._detailSessionId) return;
+        const { success, highlights } = res.data || {};
+        if (success && highlights && (highlights.quote || highlights.summary)) {
+          const tags = Array.isArray(highlights.tags) ? highlights.tags : [];
+          // 新高光到来时重置海报缓存，避免展示旧内容
+          this._posterCache = {};
+          this.setData({
+            highlightQuote: highlights.quote || '',
+            highlightSummary: highlights.summary || '',
+            highlightTags: tags,
+            highlightTagsText: tags.join('，'),
+            highlightReady: true,
+            highlightError: '',
+            isEditingHighlights: false
+          }, () => {
+            this.persistDetailCache();
+          });
+        } else {
+          // AI 亮点失败不阻断底部音频与笔记操作栏
+          this.setData({
+            highlightError: '亮点卡片生成失败，可点击重试'
+          });
+        }
+      },
+      fail: () => {
+        if (sessionId !== this._detailSessionId) return;
+        this.setData({
+          highlightError: '亮点卡片服务连接失败，可点击重试'
+        });
+      },
+      complete: () => {
+        if (sessionId !== this._detailSessionId) return;
+        this.setData({ isLoadingHighlights: false });
+      }
+    });
+  },
+
+  persistDetailCache() {
+    if (!this.data.sourceUrl || !this.data.resultUrl) return;
+    setCachedExtractResult(this.data.sourceUrl, {
+      m4aUrl: this.data.resultUrl,
+      title: this.data.podcastTitle,
+      cover: this.data.podcastCover,
+      shownote: this.data.shownote,
+      podcastName: this.data.podcastName,
+      platform: this.data.detailPlatform,
+      platformLabel: this.data.detailPlatformLabel,
+      highlightReady: this.data.highlightReady,
+      highlightQuote: this.data.highlightQuote,
+      highlightSummary: this.data.highlightSummary,
+      highlightTags: this.data.highlightTags || []
+    });
+  },
+
+  onCloseResultSheet() {
+    this.setData({
+      showResultSheet: false,
+      showPosterPanel: false
+    });
+  },
+
+  onResultSheetAfterLeave() {
+    // 兼容用户侧滑/返回键关闭弹层，统一递增会话号作废过期请求
+    this._detailSessionId += 1;
+    this._posterRenderSeq += 1;
+    if (this.data.showResultSheet || this.data.showPosterPanel || this.data.isShareLanding) {
+      this.setData({
+        showResultSheet: false,
+        showPosterPanel: false,
+        isShareLanding: false,
+        isRenderingPosterPreview: false
+      });
+    }
+  },
+
+  onRetryDetailTap() {
+    if (!this.data.sourceUrl) return;
+    const sessionId = ++this._detailSessionId;
+    this.setData({
+      isLoadingDetail: true,
+      pageError: '',
+      pageErrorCode: '',
+      highlightReady: false,
+      highlightError: ''
+    });
+    this.fetchEpisodeFromServer(this.data.sourceUrl, getPlatformInfo(this.data.sourceUrl), sessionId);
+  },
+
+  onRetryHighlightsTap() {
+    if (this.data.shownote && !this.data.isLoadingHighlights) {
+      this.getHighlights(this.data.podcastTitle, this.data.shownote, this._detailSessionId);
+    }
+  },
+
+  onDetailFeedbackTap() {
+    const preset = [
+      '【自动带入】播客解析失败，请帮忙查看。',
+      `平台：${this.data.detailPlatformLabel || '未知'}`,
+      `链接：${this.data.sourceUrl || '无'}`,
+      `错误类型：${this.data.pageErrorCode || '无'}`,
+      `错误提示：${this.data.pageError || '无'}`
+    ].join('\n');
+    wx.navigateTo({ url: `/pages/feedback/feedback?preset=${encodeURIComponent(preset)}` });
+  },
+
+  onToggleDetailStar() {
+    const key = this.data.sourceUrl || this.data.resultUrl;
+    if (!key) return;
+    // keepExistingTime 保留原始提取时间，防止收藏操作把时间戳清空
+    saveHistoryItem({
+      title: this.data.podcastTitle,
+      url: this.data.resultUrl,
+      sourceUrl: this.data.sourceUrl,
+      cover: this.data.podcastCover,
+      podcastName: this.data.podcastName,
+      platform: this.data.detailPlatform,
+      platformLabel: this.data.detailPlatformLabel
+    }, { keepExistingTime: true });
+    const { list, starred } = toggleHistoryStar(key);
+    this.setData(Object.assign({ detailStarred: starred }, this.buildHistoryPatch(list)));
+    this.persistDetailCache();
+    wx.showToast({ title: starred ? '已加入收藏' : '已取消收藏', icon: 'none', duration: 1000 });
+  },
+
+  onToggleShownote() {
+    this.setData({ shownoteExpanded: !this.data.shownoteExpanded });
+  },
+
+  // --- 本期高光在线编辑 ---
+  onToggleHighlightEdit() {
+    if (this.data.isEditingHighlights) {
+      const tags = parseTagsText(this.data.highlightTagsText);
+      // 编辑完成后清空当前海报缓存，确保重新绘制最新文案
+      this._posterCache = {};
+      this.setData({
+        highlightTags: tags,
+        highlightTagsText: tags.join('，'),
+        highlightReady: true,
+        isEditingHighlights: false,
+        posterPreviewUrl: ''
+      }, () => {
+        this.persistDetailCache();
+      });
+    } else {
+      this.setData({
+        highlightTagsText: (this.data.highlightTags || []).join('，'),
+        isEditingHighlights: true
+      });
+    }
+  },
+
+  onHighlightQuoteInput(e) {
+    this.setData({ highlightQuote: e.detail.value });
+  },
+
+  onHighlightSummaryInput(e) {
+    this.setData({ highlightSummary: e.detail.value });
+  },
+
+  onHighlightTagsInput(e) {
+    const value = e.detail.value;
+    this.setData({
+      highlightTagsText: value,
+      highlightTags: parseTagsText(value)
+    });
+  },
+
+  // --- 多出口操作栏 ---
+  onCopyLinkOnly() {
+    if (!this.data.resultUrl) return;
+    wx.setClipboardData({
+      data: this.data.resultUrl,
+      success: () => wx.showToast({ title: '已复制音频直链', icon: 'success', duration: 1400 })
+    });
+  },
+
+  onCopyMarkdownNote() {
+    const markdown = buildMarkdownNote({
+      title: this.data.podcastTitle,
+      platformLabel: this.data.detailPlatformLabel,
+      podcastName: this.data.podcastName,
+      sourceUrl: this.data.sourceUrl,
+      resultUrl: this.data.resultUrl,
+      highlightQuote: this.data.highlightQuote,
+      highlightSummary: this.data.highlightSummary,
+      highlightTags: this.data.highlightTags,
+      shownote: this.data.shownote
+    });
+    wx.setClipboardData({
+      data: markdown,
+      success: () => wx.showToast({ title: '已复制 Markdown 笔记', icon: 'success', duration: 1500 })
+    });
+  },
+
+  onCopyAndNavigateTap() {
+    if (!this.data.resultUrl) return;
+    wx.setClipboardData({
+      data: this.data.resultUrl,
+      success: () => {
+        wx.showToast({ title: '已复制，即将跳转', icon: 'success', duration: 1200 });
+        wx.navigateTo({
+          url: `/pages/go-to-tongyi/go-to-tongyi?url=${encodeURIComponent(TONGYI_ARTICLE_URL)}`
+        });
+      }
+    });
+  },
+
+  // --- 海报 2.5 Canvas 真图高清预览（纯本地渲染 + 会话缓存） ---
+  getPosterCacheKey(mode, template) {
+    const tags = Array.isArray(this.data.highlightTags) ? this.data.highlightTags.join(',') : '';
+    return [
+      mode,
+      template,
+      this.data.podcastCover || '',
+      this.data.podcastTitle || '',
+      this.data.highlightQuote || '',
+      this.data.highlightSummary || '',
+      tags
+    ].join('|');
+  },
+
+  renderPosterFile(mode, template) {
+    return new Promise((resolve, reject) => {
+      wx.createSelectorQuery()
+        .select('#posterCanvas')
+        .fields({ node: true, size: true })
+        .exec(async (res) => {
+          if (!res || !res[0] || !res[0].node) {
+            reject(new Error('未找到 Canvas 节点'));
+            return;
+          }
+          try {
+            const output = await drawPosterToTempFile({
+              canvas: res[0].node,
+              themeId: template,
+              mode,
+              podcastCover: this.data.podcastCover,
+              podcastTitle: this.data.podcastTitle,
+              highlightQuote: this.data.highlightQuote,
+              highlightSummary: this.data.highlightSummary,
+              highlightTags: this.data.highlightTags
+            });
+            resolve(output);
+          } catch (err) {
+            reject(err);
+          }
+        });
+    });
+  },
+
+  computePreviewSize(width, height) {
+    const safeW = width || 750;
+    const safeH = height || 1334;
+    const scale = Math.min(POSTER_PREVIEW_MAX_W / safeW, POSTER_PREVIEW_MAX_H / safeH);
+    return {
+      previewWidthRpx: Math.round(safeW * scale),
+      previewHeightRpx: Math.round(safeH * scale)
+    };
+  },
+
+  async refreshPosterPreview(mode, template) {
+    const targetMode = mode || this.data.posterMode;
+    const targetTemplate = template || this.data.posterTemplate;
+    const cacheKey = this.getPosterCacheKey(targetMode, targetTemplate);
+    const cached = this._posterCache[cacheKey];
+
+    if (cached && cached.tempFilePath) {
+      // 命中会话缓存，0ms 秒切高清真图
+      this._posterRenderSeq += 1;
+      this.setData({
+        posterMode: targetMode,
+        posterTemplate: targetTemplate,
+        posterPreviewUrl: cached.tempFilePath,
+        posterPreviewWidthRpx: cached.previewWidthRpx,
+        posterPreviewHeightRpx: cached.previewHeightRpx,
+        isRenderingPosterPreview: false,
+        posterPreviewError: ''
+      });
+      return cached;
+    }
+
+    const seq = ++this._posterRenderSeq;
+    this.setData({
+      posterMode: targetMode,
+      posterTemplate: targetTemplate,
+      isRenderingPosterPreview: true,
+      posterPreviewError: ''
+    });
+
+    try {
+      const output = await this.renderPosterFile(targetMode, targetTemplate);
+      const { previewWidthRpx, previewHeightRpx } = this.computePreviewSize(output.width, output.height);
+      const entry = {
+        tempFilePath: output.tempFilePath,
+        width: output.width,
+        height: output.height,
+        previewWidthRpx,
+        previewHeightRpx
+      };
+      this._posterCache[cacheKey] = entry;
+      if (seq !== this._posterRenderSeq || !this.data.showPosterPanel) return entry;
+      this.setData({
+        posterPreviewUrl: entry.tempFilePath,
+        posterPreviewWidthRpx: previewWidthRpx,
+        posterPreviewHeightRpx: previewHeightRpx,
+        isRenderingPosterPreview: false,
+        posterPreviewError: ''
+      });
+      return entry;
+    } catch (err) {
+      console.error('海报预览生成失败', err);
+      if (seq !== this._posterRenderSeq || !this.data.showPosterPanel) return null;
+      this.setData({
+        isRenderingPosterPreview: false,
+        posterPreviewError: '海报预览生成失败'
+      });
+      return null;
+    }
+  },
+
+  onShowPosterPanel() {
+    const mode = this.data.posterMode || 'quote';
+    const template = this.data.posterTemplate || 'clean';
+    const cacheKey = this.getPosterCacheKey(mode, template);
+    const cached = this._posterCache[cacheKey];
+
+    if (cached && cached.tempFilePath) {
+      this.setData({
+        showPosterPanel: true,
+        posterPreviewUrl: cached.tempFilePath,
+        posterPreviewWidthRpx: cached.previewWidthRpx,
+        posterPreviewHeightRpx: cached.previewHeightRpx,
+        isRenderingPosterPreview: false,
+        posterPreviewError: ''
+      });
+      return;
+    }
+
+    this.setData({
+      showPosterPanel: true,
+      posterPreviewUrl: '',
+      posterPreviewError: ''
+    }, () => {
+      this.refreshPosterPreview(mode, template);
+    });
+  },
+
+  onClosePosterPanel() {
+    this._posterRenderSeq += 1;
+    this.setData({
+      showPosterPanel: false,
+      isRenderingPosterPreview: false
+    });
+  },
+
+  onSelectPosterMode(e) {
+    const mode = (e.detail && e.detail.mode === 'card') ? 'card' : 'quote';
+    if (mode === this.data.posterMode && this.data.posterPreviewUrl) return;
+    this.refreshPosterPreview(mode, this.data.posterTemplate);
+  },
+
+  onSelectPosterTemplate(e) {
+    const template = e.detail && e.detail.template;
+    if (!template) return;
+    if (template === this.data.posterTemplate && this.data.posterPreviewUrl) return;
+    this.refreshPosterPreview(this.data.posterMode, template);
+  },
+
+  onRetryPosterPreview() {
+    this.refreshPosterPreview(this.data.posterMode, this.data.posterTemplate);
+  },
+
+  async ensureCurrentPosterFile() {
+    const cacheKey = this.getPosterCacheKey(this.data.posterMode, this.data.posterTemplate);
+    const cached = this._posterCache[cacheKey];
+    if (cached && cached.tempFilePath) {
+      return cached;
+    }
+    return this.refreshPosterPreview(this.data.posterMode, this.data.posterTemplate);
+  },
+
+  async onPreviewPosterTap() {
+    if (this.data.isSavingPoster) return;
+    let entry = this._posterCache[this.getPosterCacheKey(this.data.posterMode, this.data.posterTemplate)];
+    if (!entry || !entry.tempFilePath) {
+      wx.showLoading({ title: '正在生成海报...' });
+      entry = await this.ensureCurrentPosterFile();
+      wx.hideLoading();
+    }
+    if (!entry || !entry.tempFilePath) {
+      wx.showToast({ title: '海报生成失败，请重试', icon: 'none' });
+      return;
+    }
+    // 保留海报面板开启，方便看完大图直接切风格或保存
+    wx.previewImage({ urls: [entry.tempFilePath], current: entry.tempFilePath });
+  },
+
+  async onSavePosterTap() {
+    if (this.data.isSavingPoster) return;
+    this.setData({ isSavingPoster: true });
+    let entry = this._posterCache[this.getPosterCacheKey(this.data.posterMode, this.data.posterTemplate)];
+    if (!entry || !entry.tempFilePath) {
+      wx.showLoading({ title: '正在生成海报...' });
+      entry = await this.ensureCurrentPosterFile();
+      wx.hideLoading();
+    }
+    try {
+      if (!entry || !entry.tempFilePath) {
+        wx.showToast({ title: '海报生成失败，请重试', icon: 'none' });
+        return;
+      }
+      await savePosterToAlbum(entry.tempFilePath);
+    } catch (err) {
+      console.error('海报保存失败', err);
+      wx.showToast({ title: '保存失败，请重试', icon: 'none' });
+    } finally {
+      this.setData({ isSavingPoster: false });
+    }
+  },
+
   // --- 剪藏夹交互 ---
   onShowHistory() {
-    // onShow 已同步好剪藏数据，这里仅做单次 setData 驱动预挂载抽屉秒开
     if (!this.data.showHistoryPopup) {
       this.setData({ showHistoryPopup: true });
     }
@@ -287,15 +982,41 @@ Page({
     if (!item) return;
 
     if (item.sourceUrl) {
-      wx.navigateTo({
-        url: `/pages/result/result?url=${encodeURIComponent(item.sourceUrl)}`
-      });
+      this.openResultBySourceUrl(item.sourceUrl, { isShareLanding: false });
       return;
     }
 
-    // 兼容早期仅保存了音频直链的历史记录
-    const query = `m4a=${encodeURIComponent(item.url)}&title=${encodeURIComponent(item.title)}&platformLabel=${encodeURIComponent(item.platformLabel || '播客')}&cover=${encodeURIComponent(item.cover || '')}`;
-    wx.navigateTo({ url: `/pages/result/result?${query}` });
+    // 兼容早期仅保存了音频直链的历史记录，直接同页秒弹
+    this._detailSessionId += 1;
+    this.setData(Object.assign(
+      {},
+      this.resetPosterState(),
+      buildShownoteState(''),
+      {
+        showHistoryPopup: false,
+        showResultSheet: true,
+        isShareLanding: false,
+        isLoadingDetail: false,
+        pageError: '',
+        pageErrorCode: '',
+        sourceUrl: '',
+        resultUrl: item.url,
+        podcastTitle: cleanPodcastTitle(item.title),
+        podcastCover: item.cover || '',
+        podcastName: item.podcastName || '',
+        detailPlatform: item.platform || '',
+        detailPlatformLabel: item.platformLabel || '播客',
+        detailStarred: Boolean(item.starred),
+        highlightReady: false,
+        highlightError: '',
+        highlightQuote: '',
+        highlightSummary: '',
+        highlightTags: [],
+        highlightTagsText: '',
+        isLoadingHighlights: false,
+        isEditingHighlights: false
+      }
+    ));
   },
 
   onQuickCopyItem(e) {
@@ -311,7 +1032,11 @@ Page({
     const key = e.currentTarget.dataset.key;
     if (!key) return;
     const { list, starred } = toggleHistoryStar(key);
-    this.refreshHistoryState(list);
+    const patch = this.buildHistoryPatch(list);
+    if (this.data.showResultSheet && (this.data.sourceUrl === key || this.data.resultUrl === key)) {
+      patch.detailStarred = starred;
+    }
+    this.setData(patch);
     wx.showToast({ title: starred ? '已加入收藏' : '已取消收藏', icon: 'none', duration: 1000 });
   },
 
@@ -360,7 +1085,17 @@ Page({
     });
   },
 
+  // --- 带参分享（单页路由直达并秒弹对应单集详情） ---
   onShareAppMessage() {
+    if (this.data.showResultSheet && this.data.sourceUrl) {
+      const title = this.data.podcastTitle
+        ? `【${this.data.podcastTitle}】高光与音频已整理好 - 摘星译`
+        : '摘星译：播客音频提取与高光笔记工具';
+      return {
+        title,
+        path: `/pages/index/index?url=${encodeURIComponent(this.data.sourceUrl)}&fromShare=1`
+      };
+    }
     return {
       title: '摘星译：支持小宇宙、喜马拉雅与 Apple 播客，一键提取音频与高光笔记！',
       path: '/pages/index/index'
@@ -368,6 +1103,15 @@ Page({
   },
 
   onShareTimeline() {
+    if (this.data.showResultSheet && this.data.sourceUrl) {
+      const title = this.data.podcastTitle
+        ? `【${this.data.podcastTitle}】高光与音频已整理好 - 摘星译`
+        : '摘星译：播客音频提取与高光笔记工具';
+      return {
+        title,
+        query: `url=${encodeURIComponent(this.data.sourceUrl)}&fromShare=1`
+      };
+    }
     return {
       title: '摘星译：播客音频提取与高光笔记工具',
       query: ''

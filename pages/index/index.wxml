@@ -64,6 +64,7 @@
     </view>
   </view>
 
+  <!-- 剪藏夹底部抽屉（预挂载 + GPU 位移/透明度过渡，点击零重建秒开） -->
   <view class="history-popup-overlay {{showHistoryPopup ? 'history-popup-overlay--open' : ''}}"
         wx:if="{{historyList.length > 0}}"
         bindtap="onCloseHistory">
@@ -102,7 +103,7 @@
               <text class="history-item-title">{{item.title}}</text>
               <view class="history-item-meta">
                 <text class="history-item-platform">{{item.platformLabel || '播客'}}</text>
-                <text class="history-item-time">{{item.time}}</text>
+                <text class="history-item-time" wx:if="{{item.time}}">{{item.time}}</text>
               </view>
             </view>
             <view class="history-item-ops">
@@ -122,5 +123,84 @@
       </scroll-view>
     </view>
   </view>
+
+  <!-- 方案 B 升级版：同页原生 page-container 底部秒弹详情页（零新 WebView 冷启动） -->
+  <page-container
+    show="{{showResultSheet}}"
+    position="bottom"
+    round="{{true}}"
+    overlay="{{true}}"
+    duration="{{220}}"
+    overlay-style="background-color: rgba(0, 0, 0, 0.45);"
+    custom-style="height: 93vh; background-color: #f4f7f9; border-radius: 36rpx 36rpx 0 0; overflow: hidden;"
+    bind:afterleave="onResultSheetAfterLeave"
+  >
+    <view class="result-sheet-container">
+      <episode-detail
+        is-share-landing="{{isShareLanding}}"
+        is-loading-page="{{isLoadingDetail}}"
+        page-error="{{pageError}}"
+        source-url="{{sourceUrl}}"
+        result-url="{{resultUrl}}"
+        podcast-cover="{{podcastCover}}"
+        platform-label="{{detailPlatformLabel}}"
+        podcast-title="{{podcastTitle}}"
+        starred="{{detailStarred}}"
+        is-loading-highlights="{{isLoadingHighlights}}"
+        highlight-ready="{{highlightReady}}"
+        highlight-error="{{highlightError}}"
+        highlight-quote="{{highlightQuote}}"
+        highlight-summary="{{highlightSummary}}"
+        highlight-tags="{{highlightTags}}"
+        highlight-tags-text="{{highlightTagsText}}"
+        is-editing-highlights="{{isEditingHighlights}}"
+        shownote="{{shownote}}"
+        shownote-preview="{{shownotePreview}}"
+        shownote-can-expand="{{shownoteCanExpand}}"
+        shownote-expanded="{{shownoteExpanded}}"
+        safe-area-bottom="{{safeAreaBottom}}"
+        bind:close="onCloseResultSheet"
+        bind:gohome="onCloseResultSheet"
+        bind:retrypage="onRetryDetailTap"
+        bind:feedback="onDetailFeedbackTap"
+        bind:togglestar="onToggleDetailStar"
+        bind:retryhighlights="onRetryHighlightsTap"
+        bind:openposter="onShowPosterPanel"
+        bind:toggleedit="onToggleHighlightEdit"
+        bind:quoteinput="onHighlightQuoteInput"
+        bind:summaryinput="onHighlightSummaryInput"
+        bind:tagsinput="onHighlightTagsInput"
+        bind:toggleshownote="onToggleShownote"
+        bind:copylink="onCopyLinkOnly"
+        bind:copynote="onCopyMarkdownNote"
+        bind:copyandnav="onCopyAndNavigateTap"
+      />
+
+      <!-- 海报 2.5 高清真图预览弹层（置于 page-container 内部避免被原生层遮挡） -->
+      <poster-modal
+        wx:if="{{showPosterPanel}}"
+        poster-mode="{{posterMode}}"
+        poster-modes="{{posterModes}}"
+        poster-template="{{posterTemplate}}"
+        poster-templates="{{posterTemplates}}"
+        preview-url="{{posterPreviewUrl}}"
+        preview-width-rpx="{{posterPreviewWidthRpx}}"
+        preview-height-rpx="{{posterPreviewHeightRpx}}"
+        is-rendering="{{isRenderingPosterPreview}}"
+        is-saving="{{isSavingPoster}}"
+        preview-error="{{posterPreviewError}}"
+        safe-area-bottom="{{safeAreaBottom}}"
+        bind:close="onClosePosterPanel"
+        bind:modechange="onSelectPosterMode"
+        bind:templatechange="onSelectPosterTemplate"
+        bind:retrypreview="onRetryPosterPreview"
+        bind:preview="onPreviewPosterTap"
+        bind:save="onSavePosterTap"
+      />
+    </view>
+  </page-container>
+
+  <!-- 常驻离屏 2D Canvas（纯客户端本地绘图，0 服务器算力与 Token 消耗） -->
+  <canvas type="2d" id="posterCanvas" style="width: 750px; height: 1334px; position: fixed; left: -9999px; top: 0;"></canvas>
 
 </view>

@@ -1,0 +1,150 @@
+<!-- 播客详情底部弹层顶部栏 -->
+<view class="sheet-header">
+  <view class="sheet-drag-pill"></view>
+  <view class="sheet-header-row">
+    <view class="sheet-header-spacer"></view>
+    <text class="sheet-header-title">播客详情</text>
+    <view class="sheet-close-btn" bindtap="onCloseTap">
+      <text>✕</text>
+    </view>
+  </view>
+</view>
+
+<!-- 中部可滚动内容区 -->
+<scroll-view class="sheet-scroll" scroll-y enhanced show-scrollbar="{{true}}">
+  <view class="sheet-scroll-inner">
+    <view class="share-landing-banner" wx:if="{{isShareLanding}}" bindtap="onGoHomeTap">
+      <text class="share-landing-text">来自好友分享</text>
+      <text class="share-landing-cta">去提取我的播客 〉</text>
+    </view>
+
+    <view class="loading-page-card content-card-base" wx:if="{{isLoadingPage}}">
+      <view class="highlights-loading-dot"></view>
+      <text class="loading-page-text">正在提取播客音频与节目简介...</text>
+    </view>
+
+    <view class="page-error-card content-card-base" wx:elif="{{pageError}}">
+      <text class="page-error-icon">⚠️</text>
+      <text class="page-error-text">{{pageError}}</text>
+      <button class="retry-btn" wx:if="{{sourceUrl}}" bindtap="onRetryPageTap">重试提取</button>
+      <button class="ghost-btn" bindtap="onFeedbackTap">反馈问题</button>
+      <button class="ghost-btn" bindtap="onGoHomeTap">返回首页</button>
+    </view>
+
+    <block wx:elif="{{resultUrl}}">
+      <!-- 播客头部信息卡 -->
+      <view class="result-section-card content-card-base">
+        <image class="podcast-cover-mini" wx:if="{{podcastCover}}" src="{{podcastCover}}" mode="aspectFill"></image>
+        <view class="podcast-cover-mini podcast-cover-placeholder" wx:else>
+          <text>🎙</text>
+        </view>
+        <view class="podcast-title-group">
+          <text class="platform-badge">{{platformLabel}}</text>
+          <text class="podcast-title-text">{{podcastTitle}}</text>
+        </view>
+        <view class="star-toggle-btn {{starred ? 'star-toggle-btn--active' : ''}}" bindtap="onToggleStarTap">
+          <text class="star-toggle-icon">{{starred ? '★' : '☆'}}</text>
+          <text class="star-toggle-label">{{starred ? '已藏' : '收藏'}}</text>
+        </view>
+      </view>
+
+      <!-- 亮点生成中 -->
+      <view class="highlights-loading-card content-card-base" wx:if="{{isLoadingHighlights && !highlightReady}}">
+        <view class="highlights-loading-dot"></view>
+        <text class="highlights-loading-text">正在生成本期高光...</text>
+      </view>
+
+      <!-- 亮点生成失败轻量重试条 -->
+      <view class="highlights-status-card content-card-base" wx:elif="{{highlightError && !highlightReady}}">
+        <text class="highlights-status-text">{{highlightError}}</text>
+        <button class="highlights-retry-btn" bindtap="onRetryHighlightsTap">重新生成</button>
+      </view>
+
+      <!-- 本期高光卡（右上角统一收口海报与编辑入口） -->
+      <view class="highlights-card content-card-base" wx:if="{{highlightReady}}">
+        <view class="highlights-header">
+          <view class="highlights-title-row">
+            <text class="highlights-icon">💡</text>
+            <text class="highlights-title">本期高光</text>
+          </view>
+          <view class="highlight-header-actions">
+            <view class="highlight-poster-toggle" bindtap="onShowPosterTap">
+              <text>分享海报</text>
+            </view>
+            <view class="highlight-edit-toggle" bindtap="onToggleEditTap">
+              <text>{{isEditingHighlights ? '完成' : '编辑'}}</text>
+            </view>
+          </view>
+        </view>
+
+        <view class="highlight-quote-box {{isEditingHighlights ? 'highlight-quote-box--editing' : ''}}">
+          <textarea
+            wx:if="{{isEditingHighlights}}"
+            class="highlight-quote-edit"
+            value="{{highlightQuote}}"
+            bindinput="onQuoteInput"
+            maxlength="120"
+          ></textarea>
+          <text wx:else class="highlight-quote-text">{{highlightQuote}}</text>
+        </view>
+
+        <view class="highlight-summary" wx:if="{{highlightSummary || isEditingHighlights}}">
+          <text class="summary-label">核心要点</text>
+          <textarea
+            wx:if="{{isEditingHighlights}}"
+            class="highlight-summary-edit"
+            value="{{highlightSummary}}"
+            bindinput="onSummaryInput"
+            maxlength="240"
+          ></textarea>
+          <text wx:else>{{highlightSummary}}</text>
+        </view>
+
+        <view class="highlight-tags-edit-wrap" wx:if="{{isEditingHighlights}}">
+          <text class="summary-label">关键词</text>
+          <input
+            class="highlight-tags-edit"
+            value="{{highlightTagsText}}"
+            bindinput="onTagsInput"
+            placeholder="用逗号分隔，如：成长，关系，行动"
+          />
+        </view>
+
+        <view class="tag-list" wx:if="{{highlightTags.length > 0}}">
+          <text class="tag" wx:for="{{highlightTags}}" wx:key="*this">#{{item}}</text>
+        </view>
+      </view>
+
+      <!-- 原始简介卡 -->
+      <view class="shownote-card content-card-base" wx:if="{{shownote}}">
+        <view class="shownote-header">
+          <view class="shownote-title-row">
+            <text class="shownote-icon">📜</text>
+            <text class="shownote-title">原始简介</text>
+          </view>
+          <view class="shownote-toggle" wx:if="{{shownoteCanExpand}}" bindtap="onToggleShownoteTap">
+            <text>{{shownoteExpanded ? '收起' : '展开'}}</text>
+          </view>
+        </view>
+        <text class="shownote-content">{{shownoteExpanded ? shownote : shownotePreview}}</text>
+      </view>
+    </block>
+  </view>
+</scroll-view>
+
+<!-- 底部固定单行多出口工具栏（Flex 布局，避免 transform 下 fixed 偏移） -->
+<view class="sheet-footer" wx:if="{{resultUrl && !pageError}}" style="padding-bottom: {{safeAreaBottom + 20}}rpx;">
+  <view class="toolbar-row">
+    <view class="toolbar-mini-btn" bindtap="onCopyLinkTap">
+      <text class="toolbar-mini-icon">🔗</text>
+      <text class="toolbar-mini-label">直链</text>
+    </view>
+    <view class="toolbar-mini-btn" bindtap="onCopyMarkdownTap">
+      <text class="toolbar-mini-icon">📝</text>
+      <text class="toolbar-mini-label">笔记</text>
+    </view>
+    <button class="toolbar-primary-btn" bindtap="onCopyAndNavTap">
+      <text>📋 复制 · 转写</text>
+    </button>
+  </view>
+</view>

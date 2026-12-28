@@ -1,0 +1,231 @@
+/* components/poster-modal/poster-modal.wxss - 海报 2.5 高清真图预览弹层 */
+:host {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 200;
+  display: block;
+}
+
+.poster-panel-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: rgba(0, 0, 0, 0.44);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+/* 禁止对含预览图的容器使用 forwards 动画滞留低清光栅层，保证图片锐利清晰 */
+.poster-panel-content {
+  background-color: #ffffff;
+  border-top-left-radius: 36rpx;
+  border-top-right-radius: 36rpx;
+  padding: 28rpx 34rpx 28rpx;
+  max-height: 98%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.poster-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 18rpx;
+  flex-shrink: 0;
+}
+.poster-panel-title {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #1c2833;
+}
+.poster-panel-close {
+  width: 52rpx;
+  height: 52rpx;
+  border-radius: 50%;
+  background-color: #f2f4f6;
+  color: #7f8c8d;
+  font-size: 24rpx;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.poster-panel-close:active {
+  background-color: #e5e9ec;
+}
+
+.poster-mode-bar {
+  display: flex;
+  background-color: #f2f4f6;
+  border-radius: 26rpx;
+  padding: 6rpx;
+  margin-bottom: 14rpx;
+  flex-shrink: 0;
+}
+.poster-mode-item {
+  flex: 1;
+  height: 56rpx;
+  border-radius: 22rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #5d6d7e;
+}
+.poster-mode-item--active {
+  background-color: #ffffff;
+  color: #1c2833;
+  box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.06);
+}
+
+.poster-template-bar {
+  display: flex;
+  gap: 12rpx;
+  margin-bottom: 18rpx;
+  flex-shrink: 0;
+}
+.poster-template-item {
+  flex: 1;
+  height: 56rpx;
+  border-radius: 28rpx;
+  background-color: #f2f4f6;
+  color: #7f8c8d;
+  font-size: 26rpx;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.poster-template-item--active {
+  background-color: #3A8DFF;
+  color: #ffffff;
+}
+
+/* 真图高清预览舞台 */
+.poster-preview-stage {
+  width: 100%;
+  min-height: 560rpx;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 10rpx;
+  box-sizing: border-box;
+}
+.poster-preview-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.poster-real-image {
+  display: block;
+  border-radius: 26rpx;
+  box-shadow: 0 14rpx 36rpx rgba(28, 40, 51, 0.16);
+  background-color: #f4f7f9;
+}
+.poster-rendering-badge {
+  position: absolute;
+  top: 18rpx;
+  right: 18rpx;
+  background-color: rgba(28, 40, 51, 0.72);
+  color: #ffffff;
+  font-size: 22rpx;
+  font-weight: 600;
+  padding: 6rpx 18rpx;
+  border-radius: 24rpx;
+}
+
+.poster-preview-skeleton,
+.poster-preview-error {
+  width: 436rpx;
+  height: 680rpx;
+  border-radius: 26rpx;
+  background-color: #f4f7f9;
+  border: 1rpx solid #e6ecf0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16rpx;
+  box-sizing: border-box;
+  padding: 0 32rpx;
+}
+.poster-skeleton-dot {
+  width: 18rpx;
+  height: 18rpx;
+  border-radius: 50%;
+  background-color: #3A8DFF;
+  animation: posterPulse 1.1s ease-in-out infinite;
+}
+.poster-skeleton-text {
+  font-size: 24rpx;
+  color: #7f8c8d;
+}
+.poster-error-msg {
+  font-size: 26rpx;
+  color: #e74c3c;
+  text-align: center;
+}
+.poster-error-retry {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #3A8DFF;
+  background-color: #eef6ff;
+  padding: 10rpx 26rpx;
+  border-radius: 26rpx;
+}
+
+.poster-preview-tip {
+  text-align: center;
+  font-size: 21rpx;
+  color: #95a5a6;
+  margin-bottom: 18rpx;
+  flex-shrink: 0;
+}
+
+.poster-action-row {
+  display: flex;
+  gap: 18rpx;
+  flex-shrink: 0;
+}
+.poster-action-btn {
+  flex: 1;
+  height: 88rpx;
+  border-radius: 44rpx;
+  font-size: 30rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  border: none;
+}
+.poster-action-btn::after {
+  border: none;
+}
+.poster-action-btn--secondary {
+  background-color: #f2f4f6;
+  color: #2c3e50;
+}
+.poster-action-btn--primary {
+  background: linear-gradient(135deg, #3A8DFF 0%, #4EA8FF 100%);
+  color: #ffffff;
+}
+.poster-action-btn[disabled] {
+  opacity: 0.6;
+}
+
+@keyframes posterPulse {
+  0%, 100% { opacity: 0.35; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1); }
+}

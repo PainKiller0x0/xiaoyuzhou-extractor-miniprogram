@@ -175,7 +175,7 @@
   position: fixed;
   bottom: 0;
   left: 0;
-  z-index: 100;
+  z-index: 50;
   background: linear-gradient(to top, #f4f7f9 72%, rgba(244, 247, 249, 0));
 }
 .primary-actions-row {
@@ -246,7 +246,7 @@
   right: 0;
   bottom: 0;
   background-color: rgba(0, 0, 0, 0.42);
-  z-index: 999;
+  z-index: 90;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
@@ -425,6 +425,17 @@
 .history-op-btn--danger {
   color: #c0c8ce;
   font-size: 22rpx;
+}
+
+/* 同页底部详情弹层容器 */
+.result-sheet-container {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(to bottom, #f4f7f9, #eef2f5);
 }
 
 @keyframes fadeIn {

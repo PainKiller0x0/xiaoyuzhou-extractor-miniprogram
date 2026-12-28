@@ -1,0 +1,221 @@
+<view class="container" style="padding-bottom: {{containerPaddingBottom}}rpx;">
+
+  <view class="share-landing-banner" wx:if="{{isShareLanding}}" bindtap="onGoHomeTap">
+    <text class="share-landing-text">来自好友分享</text>
+    <text class="share-landing-cta">去提取我的播客 〉</text>
+  </view>
+
+  <view class="loading-page-card content-card-base" wx:if="{{isLoadingPage}}">
+    <view class="highlights-loading-dot"></view>
+    <text class="loading-page-text">正在提取播客音频与节目简介...</text>
+  </view>
+
+  <view class="page-error-card content-card-base" wx:elif="{{pageError}}">
+    <text class="page-error-icon">⚠️</text>
+    <text class="page-error-text">{{pageError}}</text>
+    <button class="retry-btn" wx:if="{{sourceUrl}}" bindtap="onRetryPageTap">重试提取</button>
+    <button class="ghost-btn" bindtap="onFeedbackTap">反馈问题</button>
+    <button class="ghost-btn" bindtap="onGoHomeTap">返回首页</button>
+  </view>
+
+  <block wx:elif="{{resultUrl}}">
+    <!-- 播客头部信息卡 -->
+    <view class="result-section-card content-card-base">
+      <image class="podcast-cover-mini" wx:if="{{podcastCover}}" src="{{podcastCover}}" mode="aspectFill"></image>
+      <view class="podcast-cover-mini podcast-cover-placeholder" wx:else>
+        <text>🎙</text>
+      </view>
+      <view class="podcast-title-group">
+        <text class="platform-badge">{{platformLabel}}</text>
+        <text class="podcast-title-text">{{podcastTitle}}</text>
+      </view>
+      <view class="star-toggle-btn {{starred ? 'star-toggle-btn--active' : ''}}" bindtap="onToggleStar">
+        <text class="star-toggle-icon">{{starred ? '★' : '☆'}}</text>
+        <text class="star-toggle-label">{{starred ? '已藏' : '收藏'}}</text>
+      </view>
+    </view>
+
+    <!-- 亮点生成中 -->
+    <view class="highlights-loading-card content-card-base" wx:if="{{isLoadingHighlights && !highlightReady}}">
+      <view class="highlights-loading-dot"></view>
+      <text class="highlights-loading-text">正在生成本期高光...</text>
+    </view>
+
+    <!-- 亮点生成失败轻量重试条 -->
+    <view class="highlights-status-card content-card-base" wx:elif="{{highlightError && !highlightReady}}">
+      <text class="highlights-status-text">{{highlightError}}</text>
+      <button class="highlights-retry-btn" bindtap="onRetryHighlightsTap">重新生成</button>
+    </view>
+
+    <!-- 本期高光卡（已移除底部重复海报入口，收口至右上角） -->
+    <view class="highlights-card content-card-base" wx:if="{{highlightReady}}">
+      <view class="highlights-header">
+        <view class="highlights-title-row">
+          <text class="highlights-icon">💡</text>
+          <text class="highlights-title">本期高光</text>
+        </view>
+        <view class="highlight-header-actions">
+          <view class="highlight-poster-toggle" bindtap="onShowPosterPanel">
+            <text>分享海报</text>
+          </view>
+          <view class="highlight-edit-toggle" bindtap="onToggleHighlightEdit">
+            <text>{{isEditingHighlights ? '完成' : '编辑'}}</text>
+          </view>
+        </view>
+      </view>
+
+      <view class="highlight-quote-box {{isEditingHighlights ? 'highlight-quote-box--editing' : ''}}">
+        <textarea
+          wx:if="{{isEditingHighlights}}"
+          class="highlight-quote-edit"
+          value="{{highlightQuote}}"
+          bindinput="onHighlightQuoteInput"
+          maxlength="120"
+        ></textarea>
+        <text wx:else class="highlight-quote-text">{{highlightQuote}}</text>
+      </view>
+
+      <view class="highlight-summary" wx:if="{{highlightSummary || isEditingHighlights}}">
+        <text class="summary-label">核心要点</text>
+        <textarea
+          wx:if="{{isEditingHighlights}}"
+          class="highlight-summary-edit"
+          value="{{highlightSummary}}"
+          bindinput="onHighlightSummaryInput"
+          maxlength="240"
+        ></textarea>
+        <text wx:else>{{highlightSummary}}</text>
+      </view>
+
+      <view class="highlight-tags-edit-wrap" wx:if="{{isEditingHighlights}}">
+        <text class="summary-label">关键词</text>
+        <input
+          class="highlight-tags-edit"
+          value="{{highlightTagsText}}"
+          bindinput="onHighlightTagsInput"
+          placeholder="用逗号分隔，如：成长，关系，行动"
+        />
+      </view>
+
+      <view class="tag-list" wx:if="{{highlightTags.length > 0}}">
+        <text class="tag" wx:for="{{highlightTags}}" wx:key="*this">#{{item}}</text>
+      </view>
+    </view>
+
+    <!-- 原始简介卡 -->
+    <view class="shownote-card content-card-base" wx:if="{{shownote}}">
+      <view class="shownote-header">
+        <view class="shownote-title-row">
+          <text class="shownote-icon">📜</text>
+          <text class="shownote-title">原始简介</text>
+        </view>
+        <view class="shownote-toggle" wx:if="{{shownoteCanExpand}}" bindtap="onToggleShownote">
+          <text>{{shownoteExpanded ? '收起' : '展开'}}</text>
+        </view>
+      </view>
+      <text class="shownote-content">{{shownoteExpanded ? shownote : shownotePreview}}</text>
+    </view>
+  </block>
+
+  <!-- 右侧滚动进度条 -->
+  <view class="page-scroll-indicator" wx:if="{{scrollIndicatorVisible}}">
+    <view class="page-scroll-indicator-track"></view>
+    <view class="page-scroll-indicator-thumb" style="height: {{scrollThumbHeight}}%; top: {{scrollThumbTop}}%;"></view>
+  </view>
+
+  <!-- 瘦身单行多出口工具栏 -->
+  <view class="bottom-toolbar-fixed" wx:if="{{resultUrl && !pageError}}" style="padding-bottom: {{safeAreaBottom + 24}}rpx;">
+    <view class="toolbar-row">
+      <view class="toolbar-mini-btn" bindtap="onCopyLinkOnly">
+        <text class="toolbar-mini-icon">🔗</text>
+        <text class="toolbar-mini-label">直链</text>
+      </view>
+      <view class="toolbar-mini-btn" bindtap="onCopyMarkdownNote">
+        <text class="toolbar-mini-icon">📝</text>
+        <text class="toolbar-mini-label">笔记</text>
+      </view>
+      <button class="toolbar-primary-btn" bindtap="onCopyAndNavigateTap">
+        <text>📋 复制 · 转写</text>
+      </button>
+    </view>
+  </view>
+
+  <!-- 海报 2.5 弹层（金句卡/知识卡 × 3 套风格 × 预览/保存相册） -->
+  <view class="poster-panel-overlay" wx:if="{{showPosterPanel}}" bindtap="onClosePosterPanel">
+    <view class="poster-panel-content" catchtap="preventClose">
+      <view class="poster-panel-header">
+        <text class="poster-panel-title">生成分享海报</text>
+        <view class="poster-panel-close" bindtap="onClosePosterPanel"><text>✖</text></view>
+      </view>
+
+      <!-- 版式切换 -->
+      <view class="poster-mode-bar">
+        <view
+          class="poster-mode-item {{posterMode === item.id ? 'poster-mode-item--active' : ''}}"
+          wx:for="{{posterModes}}"
+          wx:key="id"
+          data-mode="{{item.id}}"
+          bindtap="onSelectPosterMode"
+        >
+          <text>{{item.name}}</text>
+        </view>
+      </view>
+
+      <!-- 主题切换 -->
+      <view class="poster-template-bar">
+        <view
+          class="poster-template-item {{posterTemplate === item.id ? 'poster-template-item--active' : ''}}"
+          wx:for="{{posterTemplates}}"
+          wx:key="id"
+          data-template="{{item.id}}"
+          bindtap="onSelectPosterTemplate"
+        >
+          <text>{{item.name}}</text>
+        </view>
+      </view>
+
+      <!-- 实时缩略预览 -->
+      <view class="poster-panel-preview-wrap">
+        <view class="poster-panel-preview poster-panel-preview--{{posterTemplate}}">
+          <view class="poster-panel-preview-cover">
+            <image wx:if="{{podcastCover}}" src="{{podcastCover}}" mode="aspectFill"></image>
+          </view>
+          <text class="poster-panel-preview-platform">{{platformLabel}}</text>
+          <text class="poster-panel-preview-title">{{podcastTitle}}</text>
+          <view class="poster-panel-preview-quote">
+            <text>{{highlightQuote}}</text>
+          </view>
+          <view class="poster-panel-preview-summary" wx:if="{{posterMode === 'card' && highlightSummary}}">
+            <text class="poster-panel-preview-summary-label">核心要点</text>
+            <text class="poster-panel-preview-summary-text">{{highlightSummary}}</text>
+          </view>
+          <view class="poster-panel-preview-tags" wx:if="{{highlightTags.length > 0}}">
+            <text wx:for="{{highlightTags}}" wx:key="*this">#{{item}}</text>
+          </view>
+          <view class="poster-panel-preview-footer">
+            <text>摘星译</text>
+            <text>收录宇宙絮语</text>
+          </view>
+        </view>
+      </view>
+
+      <!-- 预览大图 / 保存到相册双按钮 -->
+      <view class="poster-action-row">
+        <button class="poster-action-btn poster-action-btn--secondary"
+                bindtap="onPreviewPosterTap"
+                disabled="{{isGeneratingPoster}}">
+          <text>预览大图</text>
+        </button>
+        <button class="poster-action-btn poster-action-btn--primary"
+                bindtap="onSavePosterTap"
+                loading="{{isGeneratingPoster}}"
+                disabled="{{isGeneratingPoster}}">
+          <text>{{isGeneratingPoster ? '生成中...' : '保存到相册'}}</text>
+        </button>
+      </view>
+    </view>
+  </view>
+
+  <canvas type="2d" id="posterCanvas" style="width: 750px; height: 1334px; position: fixed; left: -9999px;"></canvas>
+
+</view>

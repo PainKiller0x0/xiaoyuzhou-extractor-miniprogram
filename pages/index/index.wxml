@@ -1,189 +1,128 @@
 <view class="container" style="padding-bottom: {{containerPaddingBottom}}rpx;">
 
-  <view class="header" wx:if="{{!resultUrl}}">
+  <view class="header">
     <image class="logo" src="/images/logo.png" mode="aspectFit"></image>
     <view class="title-wrapper">
-      <text class="main-title">收录宇宙絮语</text>
-      <text class="sub-title">点亮文字星河</text>
-      <text class="description-text">一键提取小宇宙播客音频，让知识随身听。</text>
+      <text class="main-title">摘星译</text>
+      <text class="sub-title">收录宇宙絮语 · 点亮文字星河</text>
+      <text class="description-text">支持小宇宙、喜马拉雅与 Apple 播客</text>
     </view>
   </view>
 
-  <view class="content-area" style="{{resultUrl ? 'margin-top: 20rpx;' : ''}}">
-
-    <block wx:if="{{!resultUrl}}">
-      <view class="input-section-card content-card-base">
-        <textarea
-          class="url-input"
-          placeholder="请在此处粘贴小宇宙、喜马拉雅 FM 或 Apple 播客单集链接..."
-          value="{{inputValue}}"
-          bindinput="onInput"
-          auto-height
-          maxlength="-1"
-          placeholder-class="input-placeholder"
-        ></textarea>
-        <view class="paste-link-button {{showPasteButton ? 'paste-link-button--visible' : 'paste-link-button--hidden'}}"
+  <view class="content-area">
+    <view class="input-section-card content-card-base">
+      <textarea
+        class="url-input"
+        placeholder="请在此处粘贴播客单集链接或分享文案..."
+        value="{{inputValue}}"
+        bindinput="onInput"
+        auto-height
+        maxlength="-1"
+        placeholder-class="input-placeholder"
+      ></textarea>
+      <view class="input-actions-row">
+        <view class="input-chip-button {{showPasteButton ? 'input-chip-button--visible' : 'input-chip-button--hidden'}}"
               bindtap="onPasteLinkTap">
           <text>粘贴链接</text>
         </view>
-      </view>
-      
-      <view class="status-message-box" wx:if="{{statusMessage || errorType}}">
-          <block wx:if="{{errorType}}">
-              <text class="status-message-icon">⚠️</text>
-              <text class="status-message-text status-error-text">{{statusMessage}}</text>
-              <button class="retry-button"
-                      wx:if="{{errorType === 'PARSE_FAILED' || errorType === 'NETWORK_ERROR'}}"
-                      bindtap="onRetryTap">重试</button>
-              <button class="feedback-button"
-                      wx:if="{{errorType === 'PARSE_FAILED' || errorType === 'NETWORK_ERROR'}}"
-                      bindtap="onFeedbackTap">反馈问题</button>
-              <button class="reset-from-error-button"
-                      bindtap="onResetTap">重新开始</button>
-          </block>
-          <block wx:elif="{{statusMessage}}">
-              <text class="status-message-icon">💡</text>
-              <text class="status-message-text">{{statusMessage}}</text>
-          </block>
-      </view>
-    </block>
-
-    <block wx:else>
-      
-      <view class="result-section-card content-card-base">
-        <image class="podcast-cover-mini" src="{{podcastCover}}" mode="aspectFill"></image>
-        <view class="podcast-title-group">
-          <text class="platform-badge">{{platformLabel}}</text>
-          <text class="podcast-title-text">{{podcastTitle}}</text>
+        <view class="input-chip-button input-chip-button--ghost"
+              wx:if="{{inputValue}}"
+              bindtap="onClearInputTap">
+          <text>清空</text>
         </view>
       </view>
-
-      <view class="highlights-loading-card content-card-base" wx:if="{{isLoading && !highlightReady}}">
-        <view class="highlights-loading-dot"></view>
-        <text class="highlights-loading-text">正在生成本期高光...</text>
-      </view>
-
-      <view class="highlights-status-card content-card-base" wx:elif="{{highlightError && !highlightReady}}">
-        <text class="highlights-status-text">{{highlightError}}</text>
-        <button class="highlights-retry-btn" bindtap="onRetryHighlightsTap">重新生成</button>
-      </view>
-      
-      <view class="highlights-card content-card-base" wx:if="{{highlightReady}}">
-        <view class="highlights-header">
-          <view class="highlights-title-row">
-            <text class="highlights-icon">💡</text>
-            <text class="highlights-title">本期高光</text>
-          </view>
-          <view class="highlight-header-actions">
-            <view class="highlight-poster-toggle" bindtap="onGeneratePoster">
-              <text>分享海报</text>
-            </view>
-            <view class="highlight-edit-toggle" bindtap="onToggleHighlightEdit">
-              <text>{{isEditingHighlights ? '完成' : '编辑'}}</text>
-            </view>
-          </view>
-        </view>
-        
-        <view class="highlight-quote-box {{isEditingHighlights ? 'highlight-quote-box--editing' : ''}}">
-          <textarea
-            wx:if="{{isEditingHighlights}}"
-            class="highlight-quote-edit"
-            value="{{highlightQuote}}"
-            bindinput="onHighlightQuoteInput"
-            maxlength="80"
-          ></textarea>
-          <text wx:else class="highlight-quote-text">{{highlightQuote}}</text>
-        </view>
-
-        <view class="highlight-summary">
-          <text class="summary-label">核心要点</text>
-          <textarea
-            wx:if="{{isEditingHighlights}}"
-            class="highlight-summary-edit"
-            value="{{highlightSummary}}"
-            bindinput="onHighlightSummaryInput"
-            maxlength="180"
-          ></textarea>
-          <text wx:else>{{highlightSummary}}</text>
-        </view>
-
-        <view class="highlight-tags-edit-wrap" wx:if="{{isEditingHighlights}}">
-          <text class="summary-label">关键词</text>
-          <input
-            class="highlight-tags-edit"
-            value="{{highlightTagsText}}"
-            bindinput="onHighlightTagsInput"
-            placeholder="用逗号分隔，如：成长，关系，行动"
-          />
-        </view>
-        
-        <view class="tag-list" wx:if="{{highlightTags.length > 0}}">
-          <text class="tag" wx:for="{{highlightTags}}" wx:key="*this">#{{item}}</text>
-        </view>
-
-        <view class="generate-poster-simple-link" bindtap="onGeneratePoster">
-          <text wx:if="{{isGeneratingPoster}}" class="poster-loading-text">⏳ 海报绘制中...</text>
-          <block wx:else>
-            <text class="poster-link-icon">📸</text>
-            <text class="poster-link-text">生成金句海报分享 〉</text>
-          </block>
-        </view>
-      </view>
-      
-      <view class="shownote-card content-card-base" wx:if="{{shownote}}">
-        <view class="shownote-header">
-          <view class="shownote-title-row">
-            <text class="shownote-icon">📜</text>
-            <text class="shownote-title">原始简介</text>
-          </view>
-          <view class="shownote-toggle" wx:if="{{shownoteCanExpand}}" bindtap="onToggleShownote">
-            <text>{{shownoteExpanded ? '收起' : '展开'}}</text>
-          </view>
-        </view>
-        <text class="shownote-content">{{shownoteExpanded ? shownote : shownotePreview}}</text>
-      </view>
-    </block>
-    
-  </view>
-
-  <view class="page-scroll-indicator" wx:if="{{scrollIndicatorVisible}}">
-    <view class="page-scroll-indicator-track"></view>
-    <view class="page-scroll-indicator-thumb" style="height: {{scrollThumbHeight}}%; top: {{scrollThumbTop}}%;"></view>
-  </view>
-
-  <view class="bottom-actions-fixed" style="padding-bottom: {{safeAreaBottom + 40}}rpx;"> 
-    <block wx:if="{{!errorType}}">
-      <view class="primary-actions-row">
-        <button class="history-icon-button" wx:if="{{!resultUrl && historyList.length > 0}}" bindtap="onShowHistory">
-          🕒 历史
-        </button>
-        <button wx:if="{{resultUrl}}" class="action-button copy-button" bindtap="onCopyAndNavigateTap">
-          <text>📋 复制 · 转写</text>
-        </button>
-        <button wx:else class="action-button extract-button" bindtap="onExtractTap" loading="{{isLoading}}" disabled="{{isLoading}}">
-          <text wx:if="{{isLoading}}">✨ 正在提取...</text>
-          <text wx:else>✨ 提取音频</text>
-        </button>
-      </view>
-    </block>
-    <view class="secondary-action-area" wx:if="{{resultUrl}}">
-      <button class="secondary-button" bindtap="onResetTap">重新提取链接</button>
     </view>
+
+    <view class="status-message-box" wx:if="{{statusMessage || errorType}}">
+      <block wx:if="{{errorType}}">
+        <text class="status-message-icon">⚠️</text>
+        <text class="status-message-text status-error-text">{{statusMessage}}</text>
+        <button class="retry-button"
+                wx:if="{{errorType === 'PARSE_FAILED' || errorType === 'NETWORK_ERROR'}}"
+                bindtap="onRetryTap">重试</button>
+        <button class="feedback-button"
+                wx:if="{{errorType === 'PARSE_FAILED' || errorType === 'NETWORK_ERROR'}}"
+                bindtap="onFeedbackTap">反馈问题</button>
+        <button class="reset-from-error-button"
+                bindtap="onResetErrorTap">重新开始</button>
+      </block>
+      <block wx:elif="{{statusMessage}}">
+        <text class="status-message-icon">💡</text>
+        <text class="status-message-text">{{statusMessage}}</text>
+      </block>
+    </view>
+
+    <view class="recent-clips-card content-card-base" wx:if="{{recentClips.length > 0 && !errorType}}">
+      <view class="recent-clips-header">
+        <view class="recent-clips-title-row">
+          <text class="recent-clips-icon">📌</text>
+          <text class="recent-clips-title">最近剪藏</text>
+        </view>
+        <view class="recent-clips-more" bindtap="onShowHistory">
+          <text>全部 ({{historyList.length}}) 〉</text>
+        </view>
+      </view>
+
+      <view class="clip-list">
+        <view class="clip-item" wx:for="{{recentClips}}" wx:key="key" bindtap="onOpenHistoryItem" data-key="{{item.key}}">
+          <image class="clip-cover" wx:if="{{item.cover}}" src="{{item.cover}}" mode="aspectFill"></image>
+          <view class="clip-cover clip-cover--placeholder" wx:else>
+            <text>🎙</text>
+          </view>
+          <view class="clip-content">
+            <text class="clip-title">{{item.title}}</text>
+            <view class="clip-meta">
+              <text class="clip-platform">{{item.platformLabel || '播客'}}</text>
+              <text class="clip-star-flag" wx:if="{{item.starred}}">★ 已藏</text>
+              <text class="clip-time">{{item.time}}</text>
+            </view>
+          </view>
+          <view class="clip-copy-btn" catchtap="onQuickCopyItem" data-url="{{item.url}}">
+            <text>🔗</text>
+          </view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <view class="bottom-actions-fixed" style="padding-bottom: {{safeAreaBottom + 32}}rpx;">
+    <button class="action-button extract-button" bindtap="onExtractTap" loading="{{isLoading}}" disabled="{{isLoading}}">
+      <text wx:if="{{isLoading}}">✨ 正在提取...</text>
+      <text wx:else>✨ 提取音频</text>
+    </button>
   </view>
 
   <view class="history-popup-overlay" wx:if="{{showHistoryPopup}}" bindtap="onCloseHistory">
     <view class="history-popup-content" catchtap="preventClose">
       <view class="history-popup-header">
-        <text class="history-title">⏱ 最近提取</text>
+        <text class="history-title">📚 播客剪藏夹</text>
         <view class="history-header-actions">
           <view class="clear-history" bindtap="onClearHistory"><text>清空</text></view>
           <view class="close-history" bindtap="onCloseHistory"><text>✖</text></view>
         </view>
       </view>
+
+      <view class="history-tabs">
+        <view class="history-tab {{historyTab === 'all' ? 'history-tab--active' : ''}}"
+              bindtap="onSwitchHistoryTab" data-tab="all">
+          <text>全部 ({{historyList.length}})</text>
+        </view>
+        <view class="history-tab {{historyTab === 'starred' ? 'history-tab--active' : ''}}"
+              bindtap="onSwitchHistoryTab" data-tab="starred">
+          <text>★ 已收藏 ({{starredCount}})</text>
+        </view>
+      </view>
+
       <scroll-view class="history-list-scroll" scroll-y>
-        <view class="history-list">
-          <view class="history-item" wx:for="{{historyList}}" wx:key="url" bindtap="onCopyHistoryItem" data-url="{{item.url}}">
+        <view class="history-empty" wx:if="{{displayedHistory.length === 0}}">
+          <text>{{historyTab === 'starred' ? '还没有收藏任何播客单集，点星标即可长期保存。' : '暂无提取记录'}}</text>
+        </view>
+        <view class="history-list" wx:else>
+          <view class="history-item" wx:for="{{displayedHistory}}" wx:key="key" bindtap="onOpenHistoryItem" data-key="{{item.key}}">
             <image class="history-item-cover" wx:if="{{item.cover}}" src="{{item.cover}}" mode="aspectFill"></image>
+            <view class="history-item-cover clip-cover--placeholder" wx:else>
+              <text>🎙</text>
+            </view>
             <view class="history-item-content">
               <text class="history-item-title">{{item.title}}</text>
               <view class="history-item-meta">
@@ -191,55 +130,22 @@
                 <text class="history-item-time">{{item.time}}</text>
               </view>
             </view>
-            <text class="history-item-icon">📋</text>
+            <view class="history-item-ops">
+              <view class="history-op-btn {{item.starred ? 'history-op-btn--starred' : ''}}"
+                    catchtap="onToggleStarItem" data-key="{{item.key}}">
+                <text>{{item.starred ? '★' : '☆'}}</text>
+              </view>
+              <view class="history-op-btn" catchtap="onQuickCopyItem" data-url="{{item.url}}">
+                <text>🔗</text>
+              </view>
+              <view class="history-op-btn history-op-btn--danger" catchtap="onDeleteHistoryItem" data-key="{{item.key}}">
+                <text>✕</text>
+              </view>
+            </view>
           </view>
         </view>
       </scroll-view>
     </view>
   </view>
-
-  <view class="poster-panel-overlay" wx:if="{{showPosterPanel}}" bindtap="onClosePosterPanel">
-    <view class="poster-panel-content" catchtap="preventClose">
-      <view class="poster-panel-header">
-        <text class="poster-panel-title">选择海报风格</text>
-        <view class="poster-panel-close" bindtap="onClosePosterPanel"><text>✖</text></view>
-      </view>
-      <view class="poster-template-bar poster-template-bar--panel">
-        <view
-          class="poster-template-item {{posterTemplate === item.id ? 'poster-template-item--active' : ''}}"
-          wx:for="{{posterTemplates}}"
-          wx:key="id"
-          data-template="{{item.id}}"
-          bindtap="onSelectPosterTemplate"
-        >
-          <text>{{item.name}}</text>
-        </view>
-      </view>
-      <view class="poster-panel-preview-wrap">
-        <view class="poster-panel-preview poster-panel-preview--{{posterTemplate}}">
-          <view class="poster-panel-preview-cover">
-            <image wx:if="{{podcastCover}}" src="{{podcastCover}}" mode="aspectFill"></image>
-          </view>
-          <text class="poster-panel-preview-platform">{{platformLabel}}</text>
-          <text class="poster-panel-preview-title">{{podcastTitle}}</text>
-          <view class="poster-panel-preview-quote">
-            <text>{{highlightQuote}}</text>
-          </view>
-          <view class="poster-panel-preview-tags" wx:if="{{highlightTags.length > 0}}">
-            <text wx:for="{{highlightTags}}" wx:key="*this">#{{item}}</text>
-          </view>
-          <view class="poster-panel-preview-footer">
-            <text>摘星译</text>
-            <text>收录宇宙絮语</text>
-          </view>
-        </view>
-      </view>
-      <button class="poster-panel-generate" bindtap="onConfirmGeneratePoster" loading="{{isGeneratingPoster}}" disabled="{{isGeneratingPoster}}">
-        {{isGeneratingPoster ? '生成中...' : '生成海报'}}
-      </button>
-    </view>
-  </view>
-
-  <canvas type="2d" id="posterCanvas" style="width: 750px; height: 1334px; position: fixed; left: -9999px;"></canvas>
 
 </view>

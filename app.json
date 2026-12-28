@@ -1,6 +1,7 @@
 {
   "pages": [
     "pages/index/index",
+    "pages/result/result",
     "pages/go-to-tongyi/go-to-tongyi",
     "pages/feedback/feedback"
   ],

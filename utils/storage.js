@@ -1,0 +1,226 @@
+// utils/storage.js - 剪藏夹历史记录、收藏与本地缓存管理（兼容旧版存储键）
+
+const { formatHistoryTime, cleanPodcastTitle } = require('./podcast');
+
+const HISTORY_KEY = 'zxy_extract_history';
+const MAX_HISTORY = 50;
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+
+function getExtractCacheKey(url) {
+  return `zxy_extract_cache_v2:${url}`;
+}
+
+function getItemKey(item) {
+  return (item && (item.sourceUrl || item.url)) || '';
+}
+
+function normalizeHistoryItem(item) {
+  if (!item || (!item.sourceUrl && !item.url)) return null;
+  const key = getItemKey(item);
+  return {
+    key,
+    title: cleanPodcastTitle(item.title || '未知播客标题'),
+    url: item.url || '',
+    sourceUrl: item.sourceUrl || '',
+    cover: item.cover || '',
+    podcastName: item.podcastName || '',
+    platform: item.platform || '',
+    platformLabel: item.platformLabel || '播客',
+    time: item.time || '',
+    starred: Boolean(item.starred)
+  };
+}
+
+/**
+ * 读取并规范化剪藏历史列表
+ * @returns {Array<object>}
+ */
+function getHistoryList() {
+  try {
+    const raw = wx.getStorageSync(HISTORY_KEY) || [];
+    if (!Array.isArray(raw)) return [];
+    return raw.map(normalizeHistoryItem).filter(Boolean);
+  } catch (e) {
+    return [];
+  }
+}
+
+function writeHistoryList(list) {
+  try {
+    wx.setStorageSync(HISTORY_KEY, list);
+  } catch (e) {}
+  return list;
+}
+
+/**
+ * 保存/置顶一条剪藏记录，保留已有收藏状态；超出上限时优先保留所有收藏记录
+ * @param {object} entry 条目信息
+ * @returns {Array<object>} 更新后的列表
+ */
+function saveHistoryItem(entry) {
+  const list = getHistoryList();
+  const key = getItemKey(entry);
+  if (!key) return list;
+
+  const existing = list.find((item) => item.key === key);
+  const nextItem = normalizeHistoryItem({
+    title: entry.title || (existing && existing.title) || '未知播客标题',
+    url: entry.url || (existing && existing.url) || '',
+    sourceUrl: entry.sourceUrl || (existing && existing.sourceUrl) || '',
+    cover: entry.cover || (existing && existing.cover) || '',
+    podcastName: entry.podcastName || (existing && existing.podcastName) || '',
+    platform: entry.platform || (existing && existing.platform) || '',
+    platformLabel: entry.platformLabel || (existing && existing.platformLabel) || '播客',
+    time: entry.time || formatHistoryTime(new Date()),
+    starred: typeof entry.starred === 'boolean' ? entry.starred : Boolean(existing && existing.starred)
+  });
+
+  const merged = [nextItem, ...list.filter((item) => item.key !== key)];
+  if (merged.length > MAX_HISTORY) {
+    const starredItems = merged.filter((item) => item.starred);
+    const normalItems = merged.filter((item) => !item.starred);
+    const remainNormalCount = Math.max(0, MAX_HISTORY - starredItems.length);
+    const keepNormalSet = new Set(normalItems.slice(0, remainNormalCount).map((item) => item.key));
+    return writeHistoryList(
+      merged.filter((item) => item.starred || keepNormalSet.has(item.key))
+    );
+  }
+
+  return writeHistoryList(merged);
+}
+
+/**
+ * 判断某条记录是否已收藏
+ * @param {string} key 条目 key（sourceUrl || url）
+ * @returns {boolean}
+ */
+function isItemStarred(key) {
+  if (!key) return false;
+  return getHistoryList().some((item) => item.key === key && item.starred);
+}
+
+/**
+ * 切换某条剪藏记录的收藏状态
+ * @param {string} key 条目 key
+ * @returns {{list: Array<object>, starred: boolean}}
+ */
+function toggleHistoryStar(key) {
+  let starred = false;
+  const list = getHistoryList().map((item) => {
+    if (item.key === key) {
+      starred = !item.starred;
+      return Object.assign({}, item, { starred });
+    }
+    return item;
+  });
+  writeHistoryList(list);
+  return { list, starred };
+}
+
+/**
+ * 删除单条剪藏记录并清理其本地缓存
+ * @param {string} key 条目 key
+ * @returns {Array<object>}
+ */
+function removeHistoryItem(key) {
+  const list = getHistoryList();
+  const target = list.find((item) => item.key === key);
+  const nextList = list.filter((item) => item.key !== key);
+  if (target && target.sourceUrl) {
+    try {
+      wx.removeStorageSync(getExtractCacheKey(target.sourceUrl));
+    } catch (e) {}
+  }
+  return writeHistoryList(nextList);
+}
+
+/**
+ * 清空历史记录（支持保留已收藏条目）
+ * @param {{keepStarred?: boolean}} options
+ * @returns {Array<object>}
+ */
+function clearHistory(options = {}) {
+  const keepStarred = options.keepStarred !== false;
+  const list = getHistoryList();
+  if (keepStarred) {
+    const nextList = list.filter((item) => item.starred);
+    list.filter((item) => !item.starred).forEach((item) => {
+      if (item.sourceUrl) {
+        try {
+          wx.removeStorageSync(getExtractCacheKey(item.sourceUrl));
+        } catch (e) {}
+      }
+    });
+    return writeHistoryList(nextList);
+  }
+
+  list.forEach((item) => {
+    if (item.sourceUrl) {
+      try {
+        wx.removeStorageSync(getExtractCacheKey(item.sourceUrl));
+      } catch (e) {}
+    }
+  });
+  try {
+    wx.removeStorageSync(HISTORY_KEY);
+  } catch (e) {}
+  return [];
+}
+
+/**
+ * 读取本地单集缓存（收藏条目可忽略过期时间）
+ * @param {string} url 单集原始链接
+ * @param {{ignoreTtl?: boolean}} options
+ * @returns {object|null}
+ */
+function getCachedExtractResult(url, options = {}) {
+  if (!url) return null;
+  try {
+    const cached = wx.getStorageSync(getExtractCacheKey(url));
+    if (!cached || !cached.data || !cached.createdAt) return null;
+    if (cached.schemaVersion !== 2) {
+      wx.removeStorageSync(getExtractCacheKey(url));
+      return null;
+    }
+
+    const skipTtl = Boolean(options.ignoreTtl);
+    if (!skipTtl && Date.now() - cached.createdAt > CACHE_TTL_MS) {
+      wx.removeStorageSync(getExtractCacheKey(url));
+      return null;
+    }
+
+    return cached.data;
+  } catch (e) {
+    return null;
+  }
+}
+
+/**
+ * 写入本地单集缓存
+ * @param {string} url 单集原始链接
+ * @param {object} data 缓存数据
+ */
+function setCachedExtractResult(url, data) {
+  if (!url || !data || !data.m4aUrl) return;
+  try {
+    wx.setStorageSync(getExtractCacheKey(url), {
+      schemaVersion: 2,
+      createdAt: Date.now(),
+      data
+    });
+  } catch (e) {}
+}
+
+module.exports = {
+  HISTORY_KEY,
+  MAX_HISTORY,
+  getItemKey,
+  getHistoryList,
+  saveHistoryItem,
+  isItemStarred,
+  toggleHistoryStar,
+  removeHistoryItem,
+  clearHistory,
+  getCachedExtractResult,
+  setCachedExtractResult
+};

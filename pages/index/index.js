@@ -177,7 +177,7 @@ Page({
 
     wx.request({
         url: serverApiUrl, method: 'POST', 
-        data: { title, shownote, version: '0.6.0' },
+        data: { title, shownote, version: '0.6.2' },
         header: { 'content-type': 'application/json' },
         success: (res) => {
             const { success, highlights } = res.data;

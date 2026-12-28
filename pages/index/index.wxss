@@ -359,6 +359,42 @@
   font-size: 36rpx;
   margin-right: 12rpx;
 }
+
+/* AI 亮点生成失败轻量提示卡片 */
+.highlights-status-card {
+  padding: 32rpx 40rpx;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20rpx;
+}
+.highlights-status-text {
+  font-size: 28rpx;
+  color: #7f8c8d;
+  line-height: 1.5;
+  flex: 1;
+}
+.highlights-retry-btn {
+  flex-shrink: 0;
+  width: auto !important;
+  min-width: 0;
+  white-space: nowrap;
+  margin: 0;
+  padding: 12rpx 28rpx;
+  font-size: 26rpx;
+  font-weight: 500;
+  color: #3A8DFF;
+  background-color: rgba(58, 141, 255, 0.08);
+  border-radius: 32rpx;
+  line-height: 1.4;
+}
+.highlights-retry-btn::after {
+  border: none;
+}
+.highlights-retry-btn:active {
+  background-color: rgba(58, 141, 255, 0.16);
+}
 .poster-link-text {
   font-size: 28rpx;
   font-weight: 600;

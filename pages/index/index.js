@@ -1,4 +1,11 @@
 // pages/index/index.js
+
+// 稳定格式化历史记录时间为 YYYY/MM/DD HH:mm
+function formatHistoryTime(date) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 Page({
   data: {
     inputValue: '', 
@@ -17,6 +24,7 @@ Page({
     highlightTags: [],
     highlightTagsText: '',
     highlightReady: false,
+    highlightError: '',
     isEditingHighlights: false,
     podcastCover: '',
     podcastName: '',
@@ -103,31 +111,37 @@ Page({
   },
 
   getSafeAreaInfo() {
-    wx.getSystemInfo({
-      success: (res) => {
-        const screenWidth = res.screenWidth;
-        let safeAreaBottomPx = 0;
-        if (res.safeArea && res.safeArea.bottom < res.windowHeight) {
-          safeAreaBottomPx = 0;
-        } else if (res.safeArea && res.safeArea.bottom > res.windowHeight) {
-          safeAreaBottomPx = res.safeArea.bottom - res.windowHeight;
-        }
-        
-        const safeAreaBottomRpx = safeAreaBottomPx * (750 / screenWidth);
-        const mainButtonHeight = 108;
-        const secondaryAreaHeight = 30 + 40;
-        const bottomActionsFixedBasePadding = 20 + 40;
-        let maxBottomAreaContentHeight = mainButtonHeight + secondaryAreaHeight; 
-        const extraBottomSpacing = 180;
-        const calculatedContainerPaddingBottom = maxBottomAreaContentHeight + bottomActionsFixedBasePadding + safeAreaBottomRpx + extraBottomSpacing;
+    const applyWindowInfo = (res) => {
+      const screenWidth = res && res.screenWidth ? res.screenWidth : 0;
+      const safeAreaBottomPx = (res && res.safeArea && res.screenHeight)
+        ? Math.max(0, res.screenHeight - res.safeArea.bottom)
+        : 0;
+      const safeAreaBottomRpx = screenWidth > 0 ? safeAreaBottomPx * (750 / screenWidth) : 10;
+      const mainButtonHeight = 108;
+      const secondaryAreaHeight = 30 + 40;
+      const bottomActionsFixedBasePadding = 20 + 40;
+      const maxBottomAreaContentHeight = mainButtonHeight + secondaryAreaHeight;
+      const extraBottomSpacing = 180;
+      const calculatedContainerPaddingBottom = maxBottomAreaContentHeight + bottomActionsFixedBasePadding + safeAreaBottomRpx + extraBottomSpacing;
 
-        this.setData({ 
-          safeAreaBottom: safeAreaBottomRpx,
-          containerPaddingBottom: calculatedContainerPaddingBottom,
-          windowHeight: res.windowHeight
-        });
-      },
-      fail: (err) => {
+      this.setData({
+        safeAreaBottom: safeAreaBottomRpx,
+        containerPaddingBottom: calculatedContainerPaddingBottom,
+        windowHeight: (res && res.windowHeight) ? res.windowHeight : 667
+      });
+    };
+
+    // 优先使用新版 wx.getWindowInfo，低版本基础库回退到 wx.getSystemInfo
+    if (typeof wx.getWindowInfo === 'function') {
+      try {
+        applyWindowInfo(wx.getWindowInfo());
+        return;
+      } catch (e) {}
+    }
+
+    wx.getSystemInfo({
+      success: (res) => applyWindowInfo(res),
+      fail: () => {
         this.setData({ safeAreaBottom: 10, containerPaddingBottom: 350, windowHeight: 667 });
       }
     });
@@ -282,6 +296,7 @@ Page({
       platform: cached.platform || resolvedPlatformInfo.platform,
       platformLabel: cached.platformLabel || resolvedPlatformInfo.platformLabel || platformInfo.platformLabel,
       highlightReady: !!cached.highlightReady,
+      highlightError: '',
       highlightQuote: cached.highlightQuote || '',
       highlightSummary: cached.highlightSummary || '',
       highlightTags: tags,
@@ -331,7 +346,7 @@ Page({
       errorType: '', showPasteButton: false, lastInputValue: urlToExtract,
       platform: platformInfo.platform, platformLabel: platformInfo.platformLabel,
       podcastCover: '', podcastName: '', highlightQuote: '', highlightSummary: '',
-      highlightTags: [], highlightTagsText: '', highlightReady: false, isEditingHighlights: false,
+      highlightTags: [], highlightTagsText: '', highlightReady: false, highlightError: '', isEditingHighlights: false,
       scrollIndicatorVisible: false
     });
     
@@ -398,11 +413,11 @@ Page({
 
   getHighlights(title, shownote) {
     const serverApiUrl = 'https://zhaixingyi.painkiller.top/api/getHighlights';
-    this.setData({ statusMessage: '正在分析节目简介，生成亮点...' });
+    this.setData({ highlightError: '', statusMessage: '正在分析节目简介，生成亮点...' });
 
     wx.request({
         url: serverApiUrl, method: 'POST', 
-        data: { title, shownote, version: '0.6.0' },
+        data: { title, shownote, version: '0.7.2' },
         header: { 'content-type': 'application/json' },
         success: (res) => {
             const { success, highlights } = res.data;
@@ -411,16 +426,23 @@ Page({
                 this.setData({
                     highlightQuote: highlights.quote || '', highlightSummary: highlights.summary || '',
                     highlightTags: tags, highlightTagsText: tags.join('，'), highlightReady: true,
-                    isEditingHighlights: false, statusMessage: '亮点卡片生成成功！'
+                    highlightError: '', isEditingHighlights: false, statusMessage: '亮点卡片生成成功！'
                 }, () => {
                     this.cacheCurrentExtractResult();
                 });
             } else {
-                this.setData({ statusMessage: '亮点卡片生成失败，请重试或反馈问题。', errorType: 'GENERATE_FAILED' });
+                // AI 亮点失败不设置 errorType，避免隐藏底部“复制 · 转写”主按钮
+                this.setData({
+                    highlightError: '亮点卡片生成失败，可点击重试',
+                    statusMessage: '亮点卡片生成失败，可点击重试'
+                });
             }
         },
         fail: () => {
-            this.setData({ statusMessage: '亮点卡片 API 服务连接失败，请稍后重试。', errorType: 'NETWORK_ERROR' });
+            this.setData({
+                highlightError: '亮点卡片服务连接失败，可点击重试',
+                statusMessage: '亮点卡片服务连接失败，可点击重试'
+            });
         },
         complete: () => {
             this.setData({ isLoading: false }, () => {
@@ -429,6 +451,15 @@ Page({
             });
         }
     });
+  },
+
+  // 结果页单独重试生成 AI 亮点卡片
+  onRetryHighlightsTap() {
+    if (this.data.shownote && !this.data.isLoading) {
+      this.setData({ isLoading: true, highlightError: '' }, () => {
+        this.getHighlights(this.data.podcastTitle, this.data.shownote);
+      });
+    }
   },
 
   onRetryTap() {
@@ -475,7 +506,7 @@ Page({
       showPasteButton: true, highlightQuote: '', highlightSummary: '', highlightTags: [],
       podcastCover: '', podcastName: '', shownote: '', shownotePreview: '',
       shownoteCanExpand: false, shownoteExpanded: false, platform: '', platformLabel: '',
-      highlightTagsText: '', highlightReady: false, isEditingHighlights: false, scrollIndicatorVisible: false
+      highlightTagsText: '', highlightReady: false, highlightError: '', isEditingHighlights: false, scrollIndicatorVisible: false
     });
   },
 
@@ -571,7 +602,7 @@ Page({
         podcastName: meta.podcastName || '',
         platform: meta.platform || '',
         platformLabel: meta.platformLabel || '播客',
-        time: new Date().toLocaleDateString() + ' ' + new Date().toLocaleTimeString('zh-CN', { hour12: false }).slice(0, 5) 
+        time: formatHistoryTime(new Date())
       });
       if (history.length > 10) history = history.slice(0, 10);
       wx.setStorageSync('zxy_extract_history', history);
@@ -690,9 +721,106 @@ Page({
           const ctx = canvas.getContext('2d');
           
           const width = 750;
-          const height = 1334;
           canvas.width = width;
-          canvas.height = height;
+
+          const outerPaddingX = 25;
+          const outerPaddingY = 30;
+          const coverSize = 280;
+          const coverX = (width - coverSize) / 2;
+          const coverY = outerPaddingY + 120;
+          const coverRadius = 36;
+
+          // 预计算标题像素级截断
+          const title = this.data.podcastTitle || '小宇宙播客推荐';
+          const titleMaxWidth = 600;
+          ctx.font = 'bold 36px sans-serif';
+          let shortTitle = title;
+          if (ctx.measureText(shortTitle).width > titleMaxWidth) {
+            while (shortTitle.length > 0 && ctx.measureText(shortTitle + '...').width > titleMaxWidth) {
+              shortTitle = shortTitle.slice(0, -1);
+            }
+            shortTitle = shortTitle + '...';
+          }
+
+          // 预计算金句折行（支持中文避头标点）与卡片高度
+          let quoteText = this.data.highlightQuote || '这是一期直击灵魂的播客，等待你的倾听。';
+          quoteText = quoteText.trim();
+          // 【智能补全句号】
+          if (!/[。！？.!?”’]$/.test(quoteText)) {
+            quoteText += '。';
+          }
+
+          const boxX = 60;
+          const boxWidth = 630;
+          const boxY = coverY + coverSize + 160;
+          const quoteMaxWidth = 460;
+          const boxInnerMargin = 85;
+          const quoteLineHeight = 72;
+          const fontSize = 42;
+
+          ctx.font = 'bold 42px sans-serif';
+          // 中文避头标点正则，避免逗号、句号等落在行首
+          const noLineStartRegex = /^[，。！？、；：）》】”’,.!?;:\])]/;
+          let lines = [];
+          let line = '';
+          for (let i = 0; i < quoteText.length; i++) {
+            const ch = quoteText[i];
+            let testLine = line + ch;
+            if (ctx.measureText(testLine).width > quoteMaxWidth && i > 0) {
+              if (noLineStartRegex.test(ch) && line.length > 1) {
+                lines.push(line.slice(0, -1));
+                line = line.slice(-1) + ch;
+              } else {
+                lines.push(line);
+                line = ch;
+              }
+            } else {
+              line = testLine;
+            }
+          }
+          lines.push(line);
+
+          const boxPaddingY = 80;
+          const textBlockHeight = (lines.length - 1) * quoteLineHeight + fontSize;
+          const boxHeight = boxPaddingY * 2 + textBlockHeight;
+
+          // 预计算标签折行布局与底部位置
+          const tagTextColor = theme.tagText;
+          const tagBgColor = theme.tagBg;
+          const tagRadius = 10;
+          const tagPaddingX = 16;
+          const tagPaddingY = 8;
+          const tagGap = 16;
+          const tagLayouts = [];
+          let tagsBottomY = boxY + boxHeight;
+
+          if (this.data.highlightTags && this.data.highlightTags.length > 0) {
+            const tagsAreaY = boxY + boxHeight + 40;
+            const tagH = 22 + tagPaddingY * 2;
+            let currentTagX = boxX + 32;
+            let currentTagY = tagsAreaY + tagPaddingY;
+            ctx.font = '22px sans-serif';
+
+            this.data.highlightTags.forEach(tagText => {
+              const fullTagText = `#${tagText}`;
+              const textWidth = ctx.measureText(fullTagText).width;
+              const tagW = textWidth + tagPaddingX * 2;
+
+              if (currentTagX + tagW > boxX + boxWidth - 32 && currentTagX > boxX + 32) {
+                currentTagX = boxX + 32;
+                currentTagY += tagH + tagGap;
+              }
+
+              tagLayouts.push({ text: fullTagText, x: currentTagX, centerY: currentTagY, w: tagW, h: tagH });
+              tagsBottomY = Math.max(tagsBottomY, currentTagY + tagH / 2);
+              currentTagX += tagW + tagGap;
+            });
+          }
+
+          // 动态计算分割线位置与画布总高度，防止长金句或多标签溢出重叠
+          const dividerY = Math.max(1100, Math.ceil(tagsBottomY + 60));
+          const finalHeight = dividerY + 234;
+          canvas.height = finalHeight;
 
           const drawRoundRect = (x, y, w, h, r) => {
             ctx.beginPath();
@@ -704,57 +832,61 @@ Page({
           };
 
           // 保持透明大圆角底板
-          ctx.clearRect(0, 0, width, height); 
+          ctx.clearRect(0, 0, width, finalHeight);
           ctx.save();
-          drawRoundRect(0, 0, width, height, 48); 
-          ctx.clip(); 
+          drawRoundRect(0, 0, width, finalHeight, 48);
+          ctx.clip();
 
-          // 整体渐变灰外框
-          const outerPaddingX = 25; 
-          const outerPaddingY = 30; 
-          
+          // 整体渐变外框
           ctx.save();
-          const grd = ctx.createLinearGradient(0, 0, 0, height);
+          const grd = ctx.createLinearGradient(0, 0, 0, finalHeight);
           grd.addColorStop(0, theme.outerStart);
           grd.addColorStop(1, theme.outerEnd);
           ctx.fillStyle = grd;
-          ctx.fillRect(0, 0, width, height);
+          ctx.fillRect(0, 0, width, finalHeight);
           ctx.restore();
 
           const loadImage = (src) => {
             return new Promise((imgResolve) => {
-              const img = canvas.createImage();
-              img.onload = () => imgResolve(img);
-              img.onerror = () => imgResolve(null); 
-              img.src = src;
+              const createAndLoad = (targetSrc) => {
+                const img = canvas.createImage();
+                img.onload = () => imgResolve(img);
+                img.onerror = () => imgResolve(null);
+                img.src = targetSrc;
+              };
+              // 网络图片优先通过 wx.getImageInfo 转为本地临时路径，提升真机绘制稳定性
+              if (typeof src === 'string' && /^https?:\/\//i.test(src) && typeof wx.getImageInfo === 'function') {
+                wx.getImageInfo({
+                  src,
+                  success: (info) => createAndLoad(info.path || src),
+                  fail: () => createAndLoad(src)
+                });
+              } else {
+                createAndLoad(src);
+              }
             });
           };
 
           try {
-            // 内置白卡片 + 阴影
+            // 内置卡片 + 阴影
             const innerCardWidth = width - outerPaddingX * 2;
             const innerCardRadius = 36;
-            
+
             ctx.save();
-            ctx.shadowColor = 'rgba(0, 0, 0, 0.05)'; 
+            ctx.shadowColor = 'rgba(0, 0, 0, 0.05)';
             ctx.shadowBlur = 30;
             ctx.shadowOffsetY = 10;
-            drawRoundRect(outerPaddingX, outerPaddingY, innerCardWidth, height - outerPaddingY * 2, innerCardRadius);
+            drawRoundRect(outerPaddingX, outerPaddingY, innerCardWidth, finalHeight - outerPaddingY * 2, innerCardRadius);
             ctx.fillStyle = theme.cardBg;
             ctx.fill();
             ctx.restore();
 
             // 内卡裁切区域
             ctx.save();
-            drawRoundRect(outerPaddingX, outerPaddingY, innerCardWidth, height - outerPaddingY * 2, innerCardRadius);
-            ctx.clip(); 
+            drawRoundRect(outerPaddingX, outerPaddingY, innerCardWidth, finalHeight - outerPaddingY * 2, innerCardRadius);
+            ctx.clip();
 
             // 1. 绘制播客封面
-            const coverSize = 280;
-            const coverX = (width - coverSize) / 2;
-            const coverY = outerPaddingY + 120; 
-            const coverRadius = 36;
-
             if (this.data.podcastCover) {
               const coverImg = await loadImage(this.data.podcastCover);
               if (coverImg) {
@@ -779,144 +911,67 @@ Page({
             ctx.fillStyle = theme.titleColor;
             ctx.font = 'bold 36px sans-serif';
             ctx.textAlign = 'center';
-            const title = this.data.podcastTitle || '小宇宙播客推荐';
-            const shortTitle = title.length > 18 ? title.substring(0, 17) + '...' : title;
             ctx.fillText(shortTitle, width / 2, coverY + coverSize + 80);
-
-            // ==========================================
-            // 💡 修复重点：金句卡片绝对居中排版逻辑
-            // ==========================================
-            let quoteText = this.data.highlightQuote || '这是一期直击灵魂的播客，等待你的倾听。';
-            quoteText = quoteText.trim();
-            // 【智能补全句号】
-            if (!/[。！？.!?”’]$/.test(quoteText)) {
-                quoteText += '。';
-            }
-
-            const boxX = 60;
-            const boxWidth = 630;
-            const boxY = coverY + coverSize + 160; 
-
-            // 【精确水平对称居中算法】
-            // 设定文本块最大宽度为 460，此时左侧留白 = (630 - 460) / 2 = 85
-            const quoteMaxWidth = 460; 
-            const boxInnerMargin = 85; 
-            
-            ctx.font = 'bold 42px sans-serif';
-            const quoteLineHeight = 72;
-            const fontSize = 42;
-            
-            let lines = [];
-            let line = '';
-            for (let i = 0; i < quoteText.length; i++) {
-              let testLine = line + quoteText[i];
-              if (ctx.measureText(testLine).width > quoteMaxWidth && i > 0) {
-                lines.push(line);
-                line = quoteText[i];
-              } else {
-                line = testLine;
-              }
-            }
-            lines.push(line);
-
-            // 【精确垂直对称居中算法】
-            const boxPaddingY = 80; // 上下边距锁定为相同的 80px
-            // 计算精准文本高度，去除最后一行底部自带的行距虚高
-            const textBlockHeight = (lines.length - 1) * quoteLineHeight + fontSize; 
-            const boxHeight = boxPaddingY * 2 + textBlockHeight; 
 
             // 卡片底色
             ctx.fillStyle = theme.quoteBg;
             drawRoundRect(boxX, boxY, boxWidth, boxHeight, 24);
             ctx.fill();
 
-            // 蓝条装饰
+            // 装饰竖条
             ctx.save();
             drawRoundRect(boxX, boxY, boxWidth, boxHeight, 24);
-            ctx.clip(); 
+            ctx.clip();
             ctx.fillStyle = theme.accent;
             ctx.fillRect(boxX, boxY, 12, boxHeight);
             ctx.restore();
 
-            // ==========================================
-            // 💡 修复重点：绝对对称的前后双引号
-            // ==========================================
+            // 绝对对称的前后双引号
             ctx.fillStyle = theme.quoteMark;
             ctx.font = 'bold 110px sans-serif';
-            const quoteMargin = 35; // 引号距离边缘的对称距离
-            
-            // 左上角前引号
+            const quoteMargin = 35;
+
             ctx.textAlign = 'left';
-            ctx.textBaseline = 'top'; 
-            ctx.fillText('“', boxX + quoteMargin, boxY + 25); 
+            ctx.textBaseline = 'top';
+            ctx.fillText('“', boxX + quoteMargin, boxY + 25);
 
-            // 右下角闭合引号
             ctx.textAlign = 'right';
-            ctx.textBaseline = 'bottom'; 
-            ctx.fillText('”', boxX + boxWidth - quoteMargin, boxY + boxHeight - 5); 
+            ctx.textBaseline = 'bottom';
+            ctx.fillText('”', boxX + boxWidth - quoteMargin, boxY + boxHeight - 5);
 
-            // ==========================================
-            // 💡 修复重点：绘制居中金句正文
-            // ==========================================
+            // 绘制居中金句正文
             ctx.fillStyle = theme.quoteText;
             ctx.font = 'bold 42px sans-serif';
             ctx.textAlign = 'left';
-            ctx.textBaseline = 'top'; // 使用 top 锚点配合我们的精确计算
-            
-            let currentY = boxY + boxPaddingY; // 从顶层 padding 处开始画
+            ctx.textBaseline = 'top';
+
+            let currentY = boxY + boxPaddingY;
             lines.forEach(textLine => {
-              ctx.fillText(textLine, boxX + boxInnerMargin, currentY); 
+              ctx.fillText(textLine, boxX + boxInnerMargin, currentY);
               currentY += quoteLineHeight;
             });
-            ctx.textBaseline = 'alphabetic'; // 画完恢复默认基线，不影响后续代码
+            ctx.textBaseline = 'alphabetic';
 
             // 绘制标签模块
-            if (this.data.highlightTags && this.data.highlightTags.length > 0) {
-              const tagTextColor = theme.tagText;
-              const tagBgColor = theme.tagBg;
-              const tagRadius = 10;
-              const tagPaddingX = 16;
-              const tagPaddingY = 8;
-              const tagGap = 16;
-              
-              const tagsAreaY = boxY + boxHeight + 40;
-              let currentTagX = boxX + 32; // 对齐卡片左侧视觉线
-              let currentTagY = tagsAreaY + tagPaddingY;
-
-              ctx.textBaseline = 'middle'; // 标签使用绝对中线对齐
-
-              this.data.highlightTags.forEach(tagText => {
-                ctx.font = '22px sans-serif'; 
-                const fullTagText = `#${tagText}`;
-                const textWidth = ctx.measureText(fullTagText).width;
-                const tagW = textWidth + tagPaddingX * 2;
-                const tagH = 22 + tagPaddingY * 2; 
-
-                // 折行计算
-                if (currentTagX + tagW > boxX + boxWidth - 32) {
-                   currentTagX = boxX + 32;
-                   currentTagY += tagH + tagGap;
-                }
-
-                // 绘制背景（基于中线 Y 计算矩形顶部）
-                drawRoundRect(currentTagX, currentTagY - tagH / 2, tagW, tagH, tagRadius);
+            if (tagLayouts.length > 0) {
+              ctx.textBaseline = 'middle';
+              ctx.font = '22px sans-serif';
+              tagLayouts.forEach(tag => {
+                drawRoundRect(tag.x, tag.centerY - tag.h / 2, tag.w, tag.h, tagRadius);
                 ctx.fillStyle = tagBgColor;
                 ctx.fill();
 
-                // 绘制文字
                 ctx.fillStyle = tagTextColor;
                 ctx.textAlign = 'center';
-                ctx.fillText(fullTagText, currentTagX + tagW / 2, currentTagY); 
-
-                currentTagX += tagW + tagGap;
+                ctx.fillText(tag.text, tag.x + tag.w / 2, tag.centerY);
               });
-              ctx.textBaseline = 'alphabetic'; // 恢复
+              ctx.textBaseline = 'alphabetic';
             }
 
-            // 绘制底部分割线
+            // 绘制底部分割线（以 dividerY 为基准）
             ctx.beginPath();
-            ctx.moveTo(60, 1100); 
-            ctx.lineTo(690, 1100);
+            ctx.moveTo(60, dividerY);
+            ctx.lineTo(690, dividerY);
             ctx.strokeStyle = theme.divider;
             ctx.lineWidth = 2;
             ctx.stroke();
@@ -925,23 +980,27 @@ Page({
             ctx.fillStyle = theme.footerPrimary;
             ctx.font = 'bold 30px sans-serif';
             ctx.textAlign = 'left';
-            ctx.fillText('摘星译 · 收录宇宙絮语', 60, 1175); 
+            ctx.fillText('摘星译 · 收录宇宙絮语', 60, dividerY + 75);
             ctx.font = '24px sans-serif';
             ctx.fillStyle = theme.footerSecondary;
-            ctx.fillText('长按扫码，一键提取音频与转录文稿', 60, 1225);
+            ctx.fillText('长按扫码，一键提取音频与转录文稿', 60, dividerY + 125);
 
             // 二维码
             const qrCodeImg = await loadImage('/images/qrcode.png');
             if (qrCodeImg) {
-              ctx.drawImage(qrCodeImg, 540, 1130, 140, 140);
+              ctx.drawImage(qrCodeImg, 540, dividerY + 30, 140, 140);
             }
 
             ctx.restore(); // 结束整图裁切
 
-            // 强制保存为 PNG 以防透明背景变黑
+            // 强制保存为 PNG 以防透明背景变黑，并显式传入动态宽高
             wx.canvasToTempFilePath({
               canvas: canvas,
-              fileType: 'png', 
+              width: width,
+              height: finalHeight,
+              destWidth: width,
+              destHeight: finalHeight,
+              fileType: 'png',
               success: (res) => {
                 wx.previewImage({
                   urls: [res.tempFilePath],

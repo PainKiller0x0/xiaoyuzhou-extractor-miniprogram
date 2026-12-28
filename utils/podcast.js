@@ -102,35 +102,54 @@ function buildShownoteState(shownote) {
   };
 }
 
+function computeSafeAreaMetrics(res, extraBottomSpacing = 120) {
+  const screenWidth = res && res.screenWidth ? res.screenWidth : 0;
+  const safeAreaBottomPx = (res && res.safeArea && res.screenHeight)
+    ? Math.max(0, res.screenHeight - res.safeArea.bottom)
+    : 0;
+  const safeAreaBottomRpx = screenWidth > 0 ? safeAreaBottomPx * (750 / screenWidth) : 10;
+  const barHeightRpx = 128;
+  return {
+    safeAreaBottom: safeAreaBottomRpx,
+    containerPaddingBottom: barHeightRpx + safeAreaBottomRpx + extraBottomSpacing,
+    windowHeight: (res && res.windowHeight) ? res.windowHeight : 667
+  };
+}
+
+/**
+ * 同步计算底部安全区与容器留白（供 onLoad 首帧合并 setData，避免闪跳）
+ * @param {number} extraBottomSpacing 底部额外呼吸空间（rpx）
+ * @returns {{safeAreaBottom: number, containerPaddingBottom: number, windowHeight: number}}
+ */
+function getSafeAreaMetricsSync(extraBottomSpacing = 120) {
+  if (typeof wx.getWindowInfo === 'function') {
+    try {
+      return computeSafeAreaMetrics(wx.getWindowInfo(), extraBottomSpacing);
+    } catch (e) {}
+  }
+  if (typeof wx.getSystemInfoSync === 'function') {
+    try {
+      return computeSafeAreaMetrics(wx.getSystemInfoSync(), extraBottomSpacing);
+    } catch (e) {}
+  }
+  return { safeAreaBottom: 10, containerPaddingBottom: 260, windowHeight: 667 };
+}
+
 /**
  * 计算底部安全区与页面容器底部留白
  * @param {number} extraBottomSpacing 底部额外呼吸空间（rpx）
  * @returns {Promise<{safeAreaBottom: number, containerPaddingBottom: number, windowHeight: number}>}
  */
 function getSafeAreaMetrics(extraBottomSpacing = 120) {
-  const compute = (res) => {
-    const screenWidth = res && res.screenWidth ? res.screenWidth : 0;
-    const safeAreaBottomPx = (res && res.safeArea && res.screenHeight)
-      ? Math.max(0, res.screenHeight - res.safeArea.bottom)
-      : 0;
-    const safeAreaBottomRpx = screenWidth > 0 ? safeAreaBottomPx * (750 / screenWidth) : 10;
-    const barHeightRpx = 128;
-    return {
-      safeAreaBottom: safeAreaBottomRpx,
-      containerPaddingBottom: barHeightRpx + safeAreaBottomRpx + extraBottomSpacing,
-      windowHeight: (res && res.windowHeight) ? res.windowHeight : 667
-    };
-  };
-
   if (typeof wx.getWindowInfo === 'function') {
     try {
-      return Promise.resolve(compute(wx.getWindowInfo()));
+      return Promise.resolve(computeSafeAreaMetrics(wx.getWindowInfo(), extraBottomSpacing));
     } catch (e) {}
   }
 
   return new Promise((resolve) => {
     wx.getSystemInfo({
-      success: (res) => resolve(compute(res)),
+      success: (res) => resolve(computeSafeAreaMetrics(res, extraBottomSpacing)),
       fail: () => resolve({ safeAreaBottom: 10, containerPaddingBottom: 260, windowHeight: 667 })
     });
   });
@@ -158,6 +177,7 @@ module.exports = {
   extractEpisodeUrl,
   formatHistoryTime,
   buildShownoteState,
+  getSafeAreaMetricsSync,
   getSafeAreaMetrics,
   parseTagsText
 };

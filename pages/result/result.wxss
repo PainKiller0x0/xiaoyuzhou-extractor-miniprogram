@@ -19,7 +19,6 @@
   box-shadow: 0 4rpx 22rpx rgba(0, 0, 0, 0.04);
   box-sizing: border-box;
   margin-bottom: 24rpx;
-  animation: fadeIn 0.3s ease-out forwards;
 }
 
 /* 分享落地顶部轻引导条 */

@@ -238,7 +238,7 @@
   transform: scale(0.98);
 }
 
-/* 剪藏夹底部抽屉 */
+/* 剪藏夹底部抽屉（预挂载 + GPU 位移/透明度过渡，点击零重建秒开） */
 .history-popup-overlay {
   position: fixed;
   top: 0;
@@ -250,7 +250,15 @@
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  animation: fadeInOverlay 0.2s ease-out forwards;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.16s ease-out, visibility 0.16s ease-out;
+}
+.history-popup-overlay--open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
 }
 .history-popup-content {
   background-color: #ffffff;
@@ -260,7 +268,12 @@
   max-height: 82vh;
   display: flex;
   flex-direction: column;
-  animation: slideUpPopup 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  transform: translate3d(0, 100%, 0);
+  transition: transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1);
+  will-change: transform;
+}
+.history-popup-content--open {
+  transform: translate3d(0, 0, 0);
 }
 .history-popup-header {
   display: flex;

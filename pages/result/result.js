@@ -6,7 +6,7 @@ const {
   cleanPodcastTitle,
   getPlatformInfo,
   buildShownoteState,
-  getSafeAreaMetrics,
+  getSafeAreaMetricsSync,
   parseTagsText
 } = require('../../utils/podcast');
 const {
@@ -67,21 +67,19 @@ Page({
   onLoad(options = {}) {
     const pages = getCurrentPages();
     const isShareLanding = pages.length <= 1 || options.fromShare === '1';
-    this.setData({ isShareLanding });
-
-    getSafeAreaMetrics(56).then((metrics) => {
-      this.setData({
-        safeAreaBottom: metrics.safeAreaBottom,
-        containerPaddingBottom: metrics.containerPaddingBottom,
-        windowHeight: metrics.windowHeight
-      }, () => this.requestScrollIndicatorUpdate());
-    });
+    const metrics = getSafeAreaMetricsSync(56);
+    const baseState = {
+      isShareLanding,
+      safeAreaBottom: metrics.safeAreaBottom,
+      containerPaddingBottom: metrics.containerPaddingBottom,
+      windowHeight: metrics.windowHeight
+    };
 
     const sourceUrl = options.url ? decodeURIComponent(options.url) : '';
     const legacyM4a = options.m4a ? decodeURIComponent(options.m4a) : '';
 
     if (sourceUrl) {
-      this.loadBySourceUrl(sourceUrl);
+      this.loadBySourceUrl(sourceUrl, baseState);
       return;
     }
 
@@ -90,20 +88,20 @@ Page({
       const title = cleanPodcastTitle(options.title ? decodeURIComponent(options.title) : '未知播客标题');
       const platformLabel = options.platformLabel ? decodeURIComponent(options.platformLabel) : '播客';
       const cover = options.cover ? decodeURIComponent(options.cover) : '';
-      this.setData({
+      this.setData(Object.assign({}, baseState, {
         resultUrl: legacyM4a,
         podcastTitle: title,
         platformLabel,
         podcastCover: cover,
         starred: isItemStarred(legacyM4a)
-      }, () => this.requestScrollIndicatorUpdate());
+      }), () => this.requestScrollIndicatorUpdate());
       return;
     }
 
-    this.setData({
+    this.setData(Object.assign({}, baseState, {
       pageError: '缺少播客链接参数，请返回首页重新提取。',
       pageErrorCode: 'INVALID_LINK'
-    });
+    }));
   },
 
   onShow() {
@@ -114,34 +112,34 @@ Page({
     this.requestScrollIndicatorUpdate();
   },
 
-  loadBySourceUrl(sourceUrl) {
+  loadBySourceUrl(sourceUrl, baseState = {}) {
     const platformInfo = getPlatformInfo(sourceUrl);
     const starred = isItemStarred(sourceUrl);
     const cached = getCachedExtractResult(sourceUrl, { ignoreTtl: starred });
 
-    this.setData({
+    if (cached && cached.m4aUrl) {
+      // 首帧单次 setData 渲染缓存数据与安全区，消除二次跳动
+      this.applyCachedResult(cached, sourceUrl, platformInfo, starred, baseState);
+      return;
+    }
+
+    this.setData(Object.assign({}, baseState, {
       sourceUrl,
       platform: platformInfo.platform,
       platformLabel: platformInfo.platformLabel,
       starred,
       pageError: '',
       pageErrorCode: ''
-    });
-
-    if (cached && cached.m4aUrl) {
-      this.applyCachedResult(cached, sourceUrl, platformInfo, starred);
-      return;
-    }
-
+    }));
     this.fetchEpisodeFromServer(sourceUrl, platformInfo);
   },
 
-  applyCachedResult(cached, sourceUrl, platformInfo, starred) {
+  applyCachedResult(cached, sourceUrl, platformInfo, starred, baseState = {}) {
     const resolvedInfo = getPlatformInfo(cached.platform || sourceUrl);
     const cleanTitle = cleanPodcastTitle(cached.title);
     const tags = Array.isArray(cached.highlightTags) ? cached.highlightTags : [];
 
-    this.setData(Object.assign({
+    this.setData(Object.assign({}, baseState, {
       sourceUrl,
       resultUrl: cached.m4aUrl,
       podcastTitle: cleanTitle,
@@ -157,6 +155,8 @@ Page({
       highlightTagsText: tags.join('，'),
       isEditingHighlights: false,
       isLoadingPage: false,
+      pageError: '',
+      pageErrorCode: '',
       starred
     }, buildShownoteState(cached.shownote || '')), () => {
       if (!cached.highlightReady && cached.shownote) {

@@ -55,7 +55,7 @@
   <view class="bottom-actions-fixed" style="padding-bottom: {{safeAreaBottom + 36}}rpx;">
     <view class="primary-actions-row">
       <button class="history-icon-button" wx:if="{{historyList.length > 0}}" bindtap="onShowHistory">
-        <text>🕒 剪藏</text>
+        <text>📖 剪藏</text>
       </button>
       <button class="action-button extract-button" bindtap="onExtractTap" loading="{{isLoading}}" disabled="{{isLoading}}">
         <text wx:if="{{isLoading}}">✨ 正在提取...</text>
@@ -64,8 +64,11 @@
     </view>
   </view>
 
-  <view class="history-popup-overlay" wx:if="{{showHistoryPopup}}" bindtap="onCloseHistory">
-    <view class="history-popup-content" catchtap="preventClose">
+  <view class="history-popup-overlay {{showHistoryPopup ? 'history-popup-overlay--open' : ''}}"
+        wx:if="{{historyList.length > 0}}"
+        bindtap="onCloseHistory">
+    <view class="history-popup-content {{showHistoryPopup ? 'history-popup-content--open' : ''}}"
+          catchtap="preventClose">
       <view class="history-popup-header">
         <text class="history-title">📚 播客剪藏夹</text>
         <view class="history-header-actions">

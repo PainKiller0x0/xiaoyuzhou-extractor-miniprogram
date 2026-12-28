@@ -56,6 +56,13 @@ Page({
     this.refreshHistoryState();
   },
 
+  onHide() {
+    // 页面隐藏后再静默收起抽屉，避免跳转详情页转场时抢占渲染帧
+    if (this.data.showHistoryPopup) {
+      this.setData({ showHistoryPopup: false });
+    }
+  },
+
   refreshHistoryState(nextList) {
     const list = Array.isArray(nextList) ? nextList : getHistoryList();
     const starredCount = list.filter((item) => item.starred).length;
@@ -253,8 +260,10 @@ Page({
 
   // --- 剪藏夹交互 ---
   onShowHistory() {
-    this.refreshHistoryState();
-    this.setData({ showHistoryPopup: true });
+    // onShow 已同步好剪藏数据，这里仅做单次 setData 驱动预挂载抽屉秒开
+    if (!this.data.showHistoryPopup) {
+      this.setData({ showHistoryPopup: true });
+    }
   },
 
   onCloseHistory() {
@@ -277,7 +286,6 @@ Page({
     const item = this.data.historyList.find((x) => x.key === key);
     if (!item) return;
 
-    this.setData({ showHistoryPopup: false });
     if (item.sourceUrl) {
       wx.navigateTo({
         url: `/pages/result/result?url=${encodeURIComponent(item.sourceUrl)}`

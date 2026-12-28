@@ -4,10 +4,16 @@ const { formatHistoryTime, cleanPodcastTitle, extractEpisodeUrl } = require('./p
 
 const HISTORY_KEY = 'zxy_extract_history';
 const MAX_HISTORY = 50;
-const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+// 普通剪藏缓存延长至 7 天，收藏条目永不过期秒开
+const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+function normalizeCacheUrl(url) {
+  if (!url) return '';
+  return extractEpisodeUrl(url) || url;
+}
 
 function getExtractCacheKey(url) {
-  return `zxy_extract_cache_v2:${url}`;
+  return `zxy_extract_cache_v2:${normalizeCacheUrl(url)}`;
 }
 
 function getItemKey(item) {

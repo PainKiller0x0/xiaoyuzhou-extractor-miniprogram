@@ -10,7 +10,7 @@
         placeholder="例如：提取某个链接时一直显示网络错误，链接是 https://..."
         maxlength="500"
         auto-height
-        model:value="{{feedbackContent}}"
+        value="{{feedbackContent}}"
         bindinput="onFeedbackContentInput"
         placeholder-class="textarea-placeholder"
       ></textarea>

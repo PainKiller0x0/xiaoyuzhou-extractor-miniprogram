@@ -37,8 +37,5 @@
     "tabSize": 2
   },
   "appid": "wxac614423fcf693ca",
-  "cloudfunctionRoot": "cloudfunctions/",
-  "simulatorPluginLibVersion": {},
-  "cloudfunctionTemplateRoot": "cloudfunctionTemplate/",
-  "cloudEnv": "cloud1-9gn65dmbdee851dc"
+  "simulatorPluginLibVersion": {}
 }

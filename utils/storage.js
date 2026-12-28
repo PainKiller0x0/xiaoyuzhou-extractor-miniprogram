@@ -1,6 +1,6 @@
 // utils/storage.js - 剪藏夹历史记录、收藏与本地缓存管理（兼容旧版存储键）
 
-const { formatHistoryTime, cleanPodcastTitle } = require('./podcast');
+const { formatHistoryTime, cleanPodcastTitle, extractEpisodeUrl } = require('./podcast');
 
 const HISTORY_KEY = 'zxy_extract_history';
 const MAX_HISTORY = 50;
@@ -16,12 +16,15 @@ function getItemKey(item) {
 
 function normalizeHistoryItem(item) {
   if (!item || (!item.sourceUrl && !item.url)) return null;
-  const key = getItemKey(item);
+  const normalizedSourceUrl = item.sourceUrl
+    ? (extractEpisodeUrl(item.sourceUrl) || item.sourceUrl)
+    : '';
+  const key = normalizedSourceUrl || item.url || '';
   return {
     key,
     title: cleanPodcastTitle(item.title || '未知播客标题'),
     url: item.url || '',
-    sourceUrl: item.sourceUrl || '',
+    sourceUrl: normalizedSourceUrl,
     cover: item.cover || '',
     podcastName: item.podcastName || '',
     platform: item.platform || '',
@@ -32,14 +35,50 @@ function normalizeHistoryItem(item) {
 }
 
 /**
- * 读取并规范化剪藏历史列表
+ * 合并同一单集的重复记录（归一化 sourceUrl 或音频直链相同时视为同一期，保留收藏状态）
+ * @param {Array<object>} items 已规范化且按新到旧排序的列表
+ * @returns {Array<object>}
+ */
+function dedupeHistoryList(items) {
+  const result = [];
+  for (const item of items) {
+    if (!item) continue;
+    const existing = result.find((kept) =>
+      (item.sourceUrl && kept.sourceUrl && item.sourceUrl === kept.sourceUrl) ||
+      (item.url && kept.url && item.url === kept.url) ||
+      (item.key && kept.key && item.key === kept.key)
+    );
+    if (existing) {
+      existing.starred = existing.starred || item.starred;
+      if (!existing.sourceUrl && item.sourceUrl) {
+        existing.sourceUrl = item.sourceUrl;
+        existing.key = item.sourceUrl;
+      }
+      if (!existing.cover && item.cover) existing.cover = item.cover;
+      if (!existing.podcastName && item.podcastName) existing.podcastName = item.podcastName;
+      if (!existing.platform && item.platform) existing.platform = item.platform;
+      if (existing.platformLabel === '播客' && item.platformLabel) existing.platformLabel = item.platformLabel;
+    } else {
+      result.push(Object.assign({}, item));
+    }
+  }
+  return result;
+}
+
+/**
+ * 读取并规范化剪藏历史列表（自动合并历史遗留的带参重复条目）
  * @returns {Array<object>}
  */
 function getHistoryList() {
   try {
     const raw = wx.getStorageSync(HISTORY_KEY) || [];
     if (!Array.isArray(raw)) return [];
-    return raw.map(normalizeHistoryItem).filter(Boolean);
+    const normalized = raw.map(normalizeHistoryItem).filter(Boolean);
+    const deduped = dedupeHistoryList(normalized);
+    if (deduped.length !== raw.length) {
+      writeHistoryList(deduped);
+    }
+    return deduped;
   } catch (e) {
     return [];
   }
@@ -59,23 +98,10 @@ function writeHistoryList(list) {
  */
 function saveHistoryItem(entry) {
   const list = getHistoryList();
-  const key = getItemKey(entry);
-  if (!key) return list;
+  const normalizedEntry = normalizeHistoryItem(entry);
+  if (!normalizedEntry) return list;
 
-  const existing = list.find((item) => item.key === key);
-  const nextItem = normalizeHistoryItem({
-    title: entry.title || (existing && existing.title) || '未知播客标题',
-    url: entry.url || (existing && existing.url) || '',
-    sourceUrl: entry.sourceUrl || (existing && existing.sourceUrl) || '',
-    cover: entry.cover || (existing && existing.cover) || '',
-    podcastName: entry.podcastName || (existing && existing.podcastName) || '',
-    platform: entry.platform || (existing && existing.platform) || '',
-    platformLabel: entry.platformLabel || (existing && existing.platformLabel) || '播客',
-    time: entry.time || formatHistoryTime(new Date()),
-    starred: typeof entry.starred === 'boolean' ? entry.starred : Boolean(existing && existing.starred)
-  });
-
-  const merged = [nextItem, ...list.filter((item) => item.key !== key)];
+  const merged = dedupeHistoryList([normalizedEntry, ...list]);
   if (merged.length > MAX_HISTORY) {
     const starredItems = merged.filter((item) => item.starred);
     const normalItems = merged.filter((item) => !item.starred);
@@ -96,7 +122,8 @@ function saveHistoryItem(entry) {
  */
 function isItemStarred(key) {
   if (!key) return false;
-  return getHistoryList().some((item) => item.key === key && item.starred);
+  const normalizedKey = extractEpisodeUrl(key) || key;
+  return getHistoryList().some((item) => (item.key === normalizedKey || item.url === key) && item.starred);
 }
 
 /**
@@ -105,9 +132,10 @@ function isItemStarred(key) {
  * @returns {{list: Array<object>, starred: boolean}}
  */
 function toggleHistoryStar(key) {
+  const normalizedKey = extractEpisodeUrl(key) || key;
   let starred = false;
   const list = getHistoryList().map((item) => {
-    if (item.key === key) {
+    if (item.key === normalizedKey || item.url === key) {
       starred = !item.starred;
       return Object.assign({}, item, { starred });
     }

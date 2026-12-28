@@ -3,17 +3,16 @@
   <view class="header">
     <image class="logo" src="/images/logo.png" mode="aspectFit"></image>
     <view class="title-wrapper">
-      <text class="main-title">摘星译</text>
-      <text class="sub-title">收录宇宙絮语 · 点亮文字星河</text>
-      <text class="description-text">支持小宇宙、喜马拉雅与 Apple 播客</text>
+      <text class="main-title">收录宇宙絮语</text>
+      <text class="sub-title">点亮文字星河</text>
     </view>
   </view>
 
   <view class="content-area">
-    <view class="input-section-card content-card-base">
+    <view class="input-section-card">
       <textarea
         class="url-input"
-        placeholder="请在此处粘贴播客单集链接或分享文案..."
+        placeholder="粘贴小宇宙、喜马拉雅或 Apple 播客链接..."
         value="{{inputValue}}"
         bindinput="onInput"
         auto-height
@@ -51,45 +50,18 @@
         <text class="status-message-text">{{statusMessage}}</text>
       </block>
     </view>
-
-    <view class="recent-clips-card content-card-base" wx:if="{{recentClips.length > 0 && !errorType}}">
-      <view class="recent-clips-header">
-        <view class="recent-clips-title-row">
-          <text class="recent-clips-icon">📌</text>
-          <text class="recent-clips-title">最近剪藏</text>
-        </view>
-        <view class="recent-clips-more" bindtap="onShowHistory">
-          <text>全部 ({{historyList.length}}) 〉</text>
-        </view>
-      </view>
-
-      <view class="clip-list">
-        <view class="clip-item" wx:for="{{recentClips}}" wx:key="key" bindtap="onOpenHistoryItem" data-key="{{item.key}}">
-          <image class="clip-cover" wx:if="{{item.cover}}" src="{{item.cover}}" mode="aspectFill"></image>
-          <view class="clip-cover clip-cover--placeholder" wx:else>
-            <text>🎙</text>
-          </view>
-          <view class="clip-content">
-            <text class="clip-title">{{item.title}}</text>
-            <view class="clip-meta">
-              <text class="clip-platform">{{item.platformLabel || '播客'}}</text>
-              <text class="clip-star-flag" wx:if="{{item.starred}}">★ 已藏</text>
-              <text class="clip-time">{{item.time}}</text>
-            </view>
-          </view>
-          <view class="clip-copy-btn" catchtap="onQuickCopyItem" data-url="{{item.url}}">
-            <text>🔗</text>
-          </view>
-        </view>
-      </view>
-    </view>
   </view>
 
-  <view class="bottom-actions-fixed" style="padding-bottom: {{safeAreaBottom + 32}}rpx;">
-    <button class="action-button extract-button" bindtap="onExtractTap" loading="{{isLoading}}" disabled="{{isLoading}}">
-      <text wx:if="{{isLoading}}">✨ 正在提取...</text>
-      <text wx:else>✨ 提取音频</text>
-    </button>
+  <view class="bottom-actions-fixed" style="padding-bottom: {{safeAreaBottom + 36}}rpx;">
+    <view class="primary-actions-row">
+      <button class="history-icon-button" wx:if="{{historyList.length > 0}}" bindtap="onShowHistory">
+        <text>🕒 剪藏</text>
+      </button>
+      <button class="action-button extract-button" bindtap="onExtractTap" loading="{{isLoading}}" disabled="{{isLoading}}">
+        <text wx:if="{{isLoading}}">✨ 正在提取...</text>
+        <text wx:else>✨ 提取音频</text>
+      </button>
+    </view>
   </view>
 
   <view class="history-popup-overlay" wx:if="{{showHistoryPopup}}" bindtap="onCloseHistory">
@@ -120,7 +92,7 @@
         <view class="history-list" wx:else>
           <view class="history-item" wx:for="{{displayedHistory}}" wx:key="key" bindtap="onOpenHistoryItem" data-key="{{item.key}}">
             <image class="history-item-cover" wx:if="{{item.cover}}" src="{{item.cover}}" mode="aspectFill"></image>
-            <view class="history-item-cover clip-cover--placeholder" wx:else>
+            <view class="history-item-cover history-item-cover--placeholder" wx:else>
               <text>🎙</text>
             </view>
             <view class="history-item-content">

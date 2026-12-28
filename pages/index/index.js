@@ -28,7 +28,6 @@ Page({
     containerPaddingBottom: 240,
     showPasteButton: true,
     historyList: [],
-    recentClips: [],
     starredCount: 0,
     displayedHistory: [],
     historyTab: 'all',
@@ -60,14 +59,12 @@ Page({
   refreshHistoryState(nextList) {
     const list = Array.isArray(nextList) ? nextList : getHistoryList();
     const starredCount = list.filter((item) => item.starred).length;
-    const recentClips = list.slice(0, 3);
     const displayedHistory = this.data.historyTab === 'starred'
       ? list.filter((item) => item.starred)
       : list;
 
     this.setData({
       historyList: list,
-      recentClips,
       starredCount,
       displayedHistory
     });

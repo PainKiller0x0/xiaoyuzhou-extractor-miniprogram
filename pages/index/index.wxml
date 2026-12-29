@@ -89,9 +89,25 @@
         </view>
       </view>
 
+      <!-- 剪藏数量较多或正在搜索时展示极简本地搜索框 -->
+      <view class="history-search-box" wx:if="{{historyList.length >= 4 || historyKeyword}}">
+        <text class="history-search-icon">🔍</text>
+        <input
+          class="history-search-input"
+          value="{{historyKeyword}}"
+          bindinput="onHistorySearchInput"
+          placeholder="搜索标题、节目名或平台..."
+          placeholder-class="history-search-placeholder"
+          confirm-type="search"
+        />
+        <view class="history-search-clear" wx:if="{{historyKeyword}}" bindtap="onClearHistorySearch">
+          <text>✕</text>
+        </view>
+      </view>
+
       <scroll-view class="history-list-scroll" scroll-y>
         <view class="history-empty" wx:if="{{displayedHistory.length === 0}}">
-          <text>{{historyTab === 'starred' ? '还没有收藏任何播客单集，点星标即可长期保存。' : '暂无提取记录'}}</text>
+          <text>{{historyKeyword ? '没有找到匹配的剪藏记录' : (historyTab === 'starred' ? '还没有收藏任何播客单集，点星标即可长期保存。' : '暂无提取记录')}}</text>
         </view>
         <view class="history-list" wx:else>
           <view class="history-item" wx:for="{{displayedHistory}}" wx:key="key" bindtap="onOpenHistoryItem" data-key="{{item.key}}">
@@ -156,6 +172,9 @@
         is-editing-highlights="{{isEditingHighlights}}"
         shownote="{{shownote}}"
         shownote-preview="{{shownotePreview}}"
+        shownote-chapters="{{shownoteChapters}}"
+        shownote-chapters-preview="{{shownoteChaptersPreview}}"
+        shownote-has-chapters="{{shownoteHasChapters}}"
         shownote-can-expand="{{shownoteCanExpand}}"
         shownote-expanded="{{shownoteExpanded}}"
         safe-area-bottom="{{safeAreaBottom}}"
@@ -171,18 +190,20 @@
         bind:summaryinput="onHighlightSummaryInput"
         bind:tagsinput="onHighlightTagsInput"
         bind:toggleshownote="onToggleShownote"
+        bind:copytimeline="onCopyTimeline"
         bind:copylink="onCopyLinkOnly"
         bind:copynote="onCopyMarkdownNote"
         bind:copyandnav="onCopyAndNavigateTap"
       />
 
-      <!-- 海报 2.5 高清真图预览弹层（置于 page-container 内部避免被原生层遮挡） -->
+      <!-- 海报 2.6 高清真图预览弹层（置于 page-container 内部避免被原生层遮挡） -->
       <poster-modal
         wx:if="{{showPosterPanel}}"
         poster-mode="{{posterMode}}"
         poster-modes="{{posterModes}}"
         poster-template="{{posterTemplate}}"
         poster-templates="{{posterTemplates}}"
+        show-qr-code="{{posterShowQrCode}}"
         preview-url="{{posterPreviewUrl}}"
         preview-width-rpx="{{posterPreviewWidthRpx}}"
         preview-height-rpx="{{posterPreviewHeightRpx}}"
@@ -193,6 +214,7 @@
         bind:close="onClosePosterPanel"
         bind:modechange="onSelectPosterMode"
         bind:templatechange="onSelectPosterTemplate"
+        bind:qrcodetoggle="onTogglePosterQrCode"
         bind:retrypreview="onRetryPosterPreview"
         bind:preview="onPreviewPosterTap"
         bind:save="onSavePosterTap"

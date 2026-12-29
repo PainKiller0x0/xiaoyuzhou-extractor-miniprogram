@@ -199,7 +199,8 @@ async function drawPosterToTempFile(options) {
     podcastTitle = '',
     highlightQuote = '',
     highlightSummary = '',
-    highlightTags = []
+    highlightTags = [],
+    showQrCode = true
   } = options;
 
   if (!canvas) {
@@ -218,17 +219,14 @@ async function drawPosterToTempFile(options) {
   const coverY = outerPaddingY + (mode === 'card' ? 92 : 120);
   const coverRadius = 36;
 
-  // 1. 预计算标题像素级截断
+  // 1. 预计算标题最多 2 行居中折行（动态下移金句框避免重叠）
   const title = podcastTitle || '播客推荐';
-  const titleMaxWidth = 600;
-  ctx.font = 'bold 36px sans-serif';
-  let shortTitle = title;
-  if (ctx.measureText(shortTitle).width > titleMaxWidth) {
-    while (shortTitle.length > 0 && ctx.measureText(shortTitle + '...').width > titleMaxWidth) {
-      shortTitle = shortTitle.slice(0, -1);
-    }
-    shortTitle += '...';
-  }
+  const titleMaxWidth = 590;
+  const titleLineHeight = 48;
+  const titleStartY = coverY + coverSize + 72;
+  ctx.font = 'bold 34px sans-serif';
+  const titleLines = wrapTextWithPunctuation(ctx, title, titleMaxWidth, 2);
+  const titleBottomY = titleStartY + Math.max(0, titleLines.length - 1) * titleLineHeight + 12;
 
   // 2. 预计算金句折行与高度
   let quoteText = (highlightQuote || '这是一期直击灵魂的播客，等待你的倾听。').trim();
@@ -237,7 +235,7 @@ async function drawPosterToTempFile(options) {
   }
   const boxX = 60;
   const boxWidth = 630;
-  const boxY = coverY + coverSize + (mode === 'card' ? 140 : 160);
+  const boxY = titleBottomY + (mode === 'card' ? 46 : 56);
   const quoteMaxWidth = 460;
   const boxInnerMargin = 85;
   const quoteFontSize = mode === 'card' ? 38 : 42;
@@ -312,9 +310,11 @@ async function drawPosterToTempFile(options) {
     });
   }
 
-  // 5. 动态计算分割线与画布总高度，杜绝溢出重叠
-  const dividerY = Math.max(1100, Math.ceil(contentBottomY + 60));
-  const finalHeight = dividerY + 234;
+  // 5. 动态计算分割线与画布总高度（支持含二维码 / 无二维码两种落款）
+  const dividerY = showQrCode
+    ? Math.max(1100, Math.ceil(contentBottomY + 60))
+    : Math.max(960, Math.ceil(contentBottomY + 52));
+  const finalHeight = showQrCode ? (dividerY + 234) : (dividerY + 132);
   canvas.height = finalHeight;
 
   // 外层圆角底板与渐变背景
@@ -366,11 +366,13 @@ async function drawPosterToTempFile(options) {
     }
   }
 
-  // 绘制播客标题
+  // 绘制播客标题（最多 2 行居中）
   ctx.fillStyle = theme.titleColor;
-  ctx.font = 'bold 36px sans-serif';
+  ctx.font = 'bold 34px sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(shortTitle, width / 2, coverY + coverSize + 76);
+  titleLines.forEach((lineText, idx) => {
+    ctx.fillText(lineText, width / 2, titleStartY + idx * titleLineHeight);
+  });
 
   // 绘制金句卡片
   ctx.fillStyle = theme.quoteBg;
@@ -443,7 +445,7 @@ async function drawPosterToTempFile(options) {
     ctx.textBaseline = 'alphabetic';
   }
 
-  // 底部分割线与品牌二维码
+  // 底部分割线与品牌落款（可切换是否包含二维码）
   ctx.beginPath();
   ctx.moveTo(60, dividerY);
   ctx.lineTo(690, dividerY);
@@ -451,17 +453,24 @@ async function drawPosterToTempFile(options) {
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  ctx.fillStyle = theme.footerPrimary;
-  ctx.font = 'bold 30px sans-serif';
-  ctx.textAlign = 'left';
-  ctx.fillText('摘星译 · 收录宇宙絮语', 60, dividerY + 75);
-  ctx.font = '24px sans-serif';
-  ctx.fillStyle = theme.footerSecondary;
-  ctx.fillText('长按扫码，一键提取音频与高光笔记', 60, dividerY + 125);
+  if (showQrCode) {
+    ctx.fillStyle = theme.footerPrimary;
+    ctx.font = 'bold 30px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('摘星译 · 收录宇宙絮语', 60, dividerY + 75);
+    ctx.font = '24px sans-serif';
+    ctx.fillStyle = theme.footerSecondary;
+    ctx.fillText('长按扫码，一键提取音频与高光笔记', 60, dividerY + 125);
 
-  const qrCodeImg = await loadCanvasImage(canvas, '/images/qrcode.png');
-  if (qrCodeImg) {
-    ctx.drawImage(qrCodeImg, 540, dividerY + 30, 140, 140);
+    const qrCodeImg = await loadCanvasImage(canvas, '/images/qrcode.png');
+    if (qrCodeImg) {
+      ctx.drawImage(qrCodeImg, 540, dividerY + 30, 140, 140);
+    }
+  } else {
+    ctx.fillStyle = theme.footerPrimary;
+    ctx.font = 'bold 28px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('摘星译 · 收录宇宙絮语', width / 2, dividerY + 72);
   }
 
   ctx.restore();

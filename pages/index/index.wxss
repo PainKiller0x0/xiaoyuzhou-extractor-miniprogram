@@ -327,6 +327,47 @@
   color: #3A8DFF;
 }
 
+/* 剪藏夹极简本地搜索框 */
+.history-search-box {
+  display: flex;
+  align-items: center;
+  height: 68rpx;
+  padding: 0 22rpx;
+  background-color: #f4f7f9;
+  border: 1rpx solid #e8edf1;
+  border-radius: 34rpx;
+  margin-bottom: 20rpx;
+  box-sizing: border-box;
+  gap: 12rpx;
+}
+.history-search-icon {
+  font-size: 24rpx;
+  opacity: 0.72;
+  flex-shrink: 0;
+}
+.history-search-input {
+  flex: 1;
+  min-width: 0;
+  height: 64rpx;
+  font-size: 26rpx;
+  color: #2c3e50;
+}
+.history-search-placeholder {
+  color: #a0aab2;
+}
+.history-search-clear {
+  width: 38rpx;
+  height: 38rpx;
+  border-radius: 50%;
+  background-color: #dce3e8;
+  color: #ffffff;
+  font-size: 20rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
 .history-list-scroll {
   max-height: 58vh;
 }

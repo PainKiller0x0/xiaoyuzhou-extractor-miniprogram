@@ -11,6 +11,7 @@ Component({
     isRendering: { type: Boolean, value: false },
     isSaving: { type: Boolean, value: false },
     previewError: { type: String, value: '' },
+    showQrCode: { type: Boolean, value: true },
     safeAreaBottom: { type: Number, value: 0 }
   },
 
@@ -31,6 +32,9 @@ Component({
     },
     onRetryPreviewTap() {
       this.triggerEvent('retrypreview');
+    },
+    onToggleQrCodeTap() {
+      this.triggerEvent('qrcodetoggle');
     },
     onPreviewTap() {
       this.triggerEvent('preview');

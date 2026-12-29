@@ -46,6 +46,27 @@
   font-weight: 700;
   color: #1c2833;
 }
+.poster-header-right {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+}
+.poster-qr-toggle {
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #7f8c8d;
+  background-color: #f2f4f6;
+  padding: 8rpx 18rpx;
+  border-radius: 26rpx;
+  line-height: 1.25;
+}
+.poster-qr-toggle--active {
+  color: #3A8DFF;
+  background-color: #eef6ff;
+}
+.poster-qr-toggle:active {
+  transform: scale(0.96);
+}
 .poster-panel-close {
   width: 52rpx;
   height: 52rpx;

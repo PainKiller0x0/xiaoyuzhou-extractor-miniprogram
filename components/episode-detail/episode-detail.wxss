@@ -442,11 +442,67 @@
   font-weight: 600;
   color: #5d6d7e;
 }
+.shownote-actions {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+}
+.shownote-copy-btn {
+  color: #3A8DFF;
+  background-color: #eef6ff;
+  font-size: 22rpx;
+  font-weight: 600;
+  padding: 6rpx 16rpx;
+  border-radius: 20rpx;
+  line-height: 1.3;
+}
+.shownote-copy-btn:active {
+  background-color: #dcecff;
+}
 .shownote-toggle {
   color: #3A8DFF;
   font-size: 24rpx;
   font-weight: 600;
-  padding: 4rpx 0 4rpx 20rpx;
+  padding: 4rpx 0 4rpx 6rpx;
+}
+.chapter-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+  margin-top: 6rpx;
+}
+.chapter-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14rpx;
+}
+.chapter-time {
+  flex-shrink: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #3A8DFF;
+  background-color: #eef6ff;
+  padding: 4rpx 12rpx;
+  border-radius: 10rpx;
+  line-height: 1.35;
+  margin-top: 2rpx;
+}
+.chapter-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 26rpx;
+  line-height: 1.5;
+  color: #4a5a6a;
+  word-break: break-word;
+}
+.shownote-raw-divider {
+  margin: 22rpx 0 12rpx;
+  padding-top: 18rpx;
+  border-top: 1rpx solid #edf1f4;
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #95a5a6;
 }
 .shownote-content {
   font-size: 26rpx;

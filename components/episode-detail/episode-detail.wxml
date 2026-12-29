@@ -115,18 +115,43 @@
         </view>
       </view>
 
-      <!-- 原始简介卡 -->
+      <!-- 原始简介卡（自动识别时间轴章节并支持一键复制大纲） -->
       <view class="shownote-card content-card-base" wx:if="{{shownote}}">
         <view class="shownote-header">
           <view class="shownote-title-row">
             <text class="shownote-icon">📜</text>
-            <text class="shownote-title">原始简介</text>
+            <text class="shownote-title">{{shownoteHasChapters ? '时间轴与简介' : '原始简介'}}</text>
           </view>
-          <view class="shownote-toggle" wx:if="{{shownoteCanExpand}}" bindtap="onToggleShownoteTap">
-            <text>{{shownoteExpanded ? '收起' : '展开'}}</text>
+          <view class="shownote-actions">
+            <view class="shownote-copy-btn" wx:if="{{shownoteHasChapters}}" bindtap="onCopyTimelineTap">
+              <text>复制时间轴</text>
+            </view>
+            <view class="shownote-toggle" wx:if="{{shownoteCanExpand}}" bindtap="onToggleShownoteTap">
+              <text>{{shownoteExpanded ? '收起' : '展开'}}</text>
+            </view>
           </view>
         </view>
-        <text class="shownote-content">{{shownoteExpanded ? shownote : shownotePreview}}</text>
+
+        <block wx:if="{{shownoteHasChapters}}">
+          <view class="chapter-list">
+            <view
+              class="chapter-row"
+              wx:for="{{shownoteExpanded ? shownoteChapters : shownoteChaptersPreview}}"
+              wx:key="index"
+            >
+              <text class="chapter-time">{{item.time}}</text>
+              <text class="chapter-text">{{item.text}}</text>
+            </view>
+          </view>
+          <block wx:if="{{shownoteExpanded}}">
+            <view class="shownote-raw-divider">
+              <text>完整原文</text>
+            </view>
+            <text class="shownote-content">{{shownote}}</text>
+          </block>
+        </block>
+
+        <text wx:else class="shownote-content">{{shownoteExpanded ? shownote : shownotePreview}}</text>
       </view>
     </block>
   </view>

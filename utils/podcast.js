@@ -2,7 +2,7 @@
 
 const PROD_API_BASE = 'https://zhaixingyi.painkiller.top';
 const DEV_API_BASE = 'https://zhaixingyi.painkiller.top/dev';
-const CLIENT_VERSION = '0.8.0';
+const CLIENT_VERSION = '0.8.1';
 const TONGYI_ARTICLE_URL = 'https://mp.weixin.qq.com/s/w8O2PB-8hA5u27T7UuX7oQ';
 
 /**
@@ -116,18 +116,61 @@ function formatHistoryTime(date) {
 }
 
 /**
- * 构造原始简介折叠预览状态
+ * 解析节目简介（Shownote）中的时间轴章节
+ * 支持 03:15 / 01:12:08 以及常见前缀（- / • / · / [ / ⏱ 等）与分隔符
+ * @param {string} shownote 节目简介原文
+ * @returns {Array<{time: string, text: string}>}
+ */
+function parseShownoteChapters(shownote) {
+  const lines = String(shownote || '').replace(/\r/g, '\n').split('\n');
+  const chapters = [];
+  const lineRegex = /^\s*(?:[-•·*►▶▪◆★☆📌⏱⏰🎙🎵👉]\s*)?(?:\[|【|\(|（)?((?:\d{1,2}:)?\d{1,2}:\d{2})(?:\]|】|\)|）)?\s*(?:[-–—·:：|｜]\s*|\s+)(.+?)\s*$/;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line) continue;
+    const match = line.match(lineRegex);
+    if (!match) continue;
+
+    const timeStr = match[1];
+    const text = match[2].trim();
+    if (!text) continue;
+
+    // 校验时间合法性（分钟、秒需小于 60）
+    const parts = timeStr.split(':').map((n) => Number(n));
+    if (parts.some((n) => Number.isNaN(n))) continue;
+    if (parts.length === 2 && (parts[0] > 99 || parts[1] >= 60)) continue;
+    if (parts.length === 3 && (parts[0] > 23 || parts[1] >= 60 || parts[2] >= 60)) continue;
+
+    const last = chapters[chapters.length - 1];
+    if (last && last.time === timeStr && last.text === text) continue;
+
+    chapters.push({ time: timeStr, text });
+    if (chapters.length >= 50) break;
+  }
+
+  return chapters;
+}
+
+/**
+ * 构造原始简介折叠预览与时间轴章节状态
  * @param {string} shownote 节目简介
  */
 function buildShownoteState(shownote) {
   const cleanedShownote = (shownote || '').trim();
   const previewLimit = 120;
+  const shownoteChapters = parseShownoteChapters(cleanedShownote);
+  const shownoteHasChapters = shownoteChapters.length >= 2;
+  const shownoteChaptersPreview = shownoteHasChapters ? shownoteChapters.slice(0, 4) : [];
   return {
     shownote: cleanedShownote,
     shownotePreview: cleanedShownote.length > previewLimit
       ? cleanedShownote.slice(0, previewLimit) + '...'
       : cleanedShownote,
-    shownoteCanExpand: cleanedShownote.length > previewLimit,
+    shownoteChapters,
+    shownoteChaptersPreview,
+    shownoteHasChapters,
+    shownoteCanExpand: cleanedShownote.length > previewLimit || shownoteChapters.length > 4 || shownoteHasChapters,
     shownoteExpanded: false
   };
 }
@@ -210,6 +253,7 @@ module.exports = {
   getPlatformInfo,
   extractEpisodeUrl,
   formatHistoryTime,
+  parseShownoteChapters,
   buildShownoteState,
   getSafeAreaMetricsSync,
   getSafeAreaMetrics,

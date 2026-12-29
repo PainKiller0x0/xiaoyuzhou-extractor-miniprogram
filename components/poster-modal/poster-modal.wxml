@@ -2,7 +2,15 @@
   <view class="poster-panel-content" catchtap="preventClose" style="padding-bottom: {{safeAreaBottom + 28}}rpx;">
     <view class="poster-panel-header">
       <text class="poster-panel-title">生成分享海报</text>
-      <view class="poster-panel-close" bindtap="onCloseTap"><text>✕</text></view>
+      <view class="poster-header-right">
+        <view
+          class="poster-qr-toggle {{showQrCode ? 'poster-qr-toggle--active' : ''}}"
+          bindtap="onToggleQrCodeTap"
+        >
+          <text>{{showQrCode ? '含二维码' : '无二维码'}}</text>
+        </view>
+        <view class="poster-panel-close" bindtap="onCloseTap"><text>✕</text></view>
+      </view>
     </view>
 
     <!-- 版式切换 -->

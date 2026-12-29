@@ -47,6 +47,7 @@ Page({
     starredCount: 0,
     displayedHistory: [],
     historyTab: 'all',
+    historyKeyword: '',
     showHistoryPopup: false,
 
     // 同页详情弹层状态
@@ -65,6 +66,9 @@ Page({
     detailStarred: false,
     shownote: '',
     shownotePreview: '',
+    shownoteChapters: [],
+    shownoteChaptersPreview: [],
+    shownoteHasChapters: false,
     shownoteCanExpand: false,
     shownoteExpanded: false,
     highlightQuote: '',
@@ -82,6 +86,7 @@ Page({
     posterTemplates: POSTER_TEMPLATES,
     posterMode: 'quote',
     posterModes: POSTER_MODES,
+    posterShowQrCode: true,
     posterPreviewUrl: '',
     posterPreviewWidthRpx: 436,
     posterPreviewHeightRpx: 740,
@@ -130,9 +135,7 @@ Page({
     const starredCount = list.filter((item) => item.starred).length;
     patch.historyList = list;
     patch.starredCount = starredCount;
-    patch.displayedHistory = this.data.historyTab === 'starred'
-      ? list.filter((item) => item.starred)
-      : list;
+    patch.displayedHistory = this.filterHistoryList(list, this.data.historyTab, this.data.historyKeyword);
     const detailKey = this.data.sourceUrl || this.data.resultUrl;
     if (this.data.showResultSheet && detailKey) {
       patch.detailStarred = isItemStarred(detailKey);
@@ -140,12 +143,20 @@ Page({
     this.setData(patch);
   },
 
+  filterHistoryList(list, tab, keyword) {
+    const base = tab === 'starred' ? list.filter((item) => item.starred) : list;
+    const kw = String(keyword || '').trim().toLowerCase();
+    if (!kw) return base;
+    return base.filter((item) => {
+      const haystack = `${item.title || ''} ${item.podcastName || ''} ${item.platformLabel || ''}`.toLowerCase();
+      return haystack.includes(kw);
+    });
+  },
+
   refreshHistoryState(nextList) {
     const list = Array.isArray(nextList) ? nextList : getHistoryList();
     const starredCount = list.filter((item) => item.starred).length;
-    const displayedHistory = this.data.historyTab === 'starred'
-      ? list.filter((item) => item.starred)
-      : list;
+    const displayedHistory = this.filterHistoryList(list, this.data.historyTab, this.data.historyKeyword);
 
     this.setData({
       historyList: list,
@@ -159,9 +170,7 @@ Page({
     return {
       historyList: list,
       starredCount: list.filter((item) => item.starred).length,
-      displayedHistory: this.data.historyTab === 'starred'
-        ? list.filter((item) => item.starred)
-        : list
+      displayedHistory: this.filterHistoryList(list, this.data.historyTab, this.data.historyKeyword)
     };
   },
 
@@ -194,13 +203,25 @@ Page({
           return;
         }
         const extractedUrl = extractEpisodeUrl(clipboardData);
+        if (extractedUrl) {
+          // 识别到合法三平台单集链接后自动直提，省去用户再次点击提取
+          this.setData({
+            inputValue: extractedUrl,
+            showPasteButton: false,
+            statusMessage: '',
+            errorType: ''
+          }, () => {
+            this.onExtractTap();
+          });
+          return;
+        }
         this.setData({
-          inputValue: extractedUrl || clipboardData,
+          inputValue: clipboardData,
           showPasteButton: false,
           statusMessage: '',
           errorType: ''
         }, () => {
-          wx.showToast({ title: extractedUrl ? '已识别链接' : '已粘贴', icon: 'none', duration: 1000 });
+          wx.showToast({ title: '已粘贴，未识别到播客链接', icon: 'none', duration: 1300 });
         });
       },
       fail: () => {
@@ -360,6 +381,7 @@ Page({
     this._posterRenderSeq += 1;
     return {
       showPosterPanel: false,
+      posterShowQrCode: true,
       posterPreviewUrl: '',
       posterPreviewWidthRpx: 436,
       posterPreviewHeightRpx: 740,
@@ -662,6 +684,17 @@ Page({
     this.setData({ shownoteExpanded: !this.data.shownoteExpanded });
   },
 
+  onCopyTimeline() {
+    const chapters = this.data.shownoteChapters || [];
+    if (chapters.length === 0) return;
+    const title = this.data.podcastTitle ? `《${this.data.podcastTitle}》时间轴大纲` : '播客时间轴大纲';
+    const text = [title, ...chapters.map((item) => `${item.time} ${item.text}`)].join('\n');
+    wx.setClipboardData({
+      data: text,
+      success: () => wx.showToast({ title: '已复制时间轴', icon: 'success', duration: 1400 })
+    });
+  },
+
   // --- 本期高光在线编辑 ---
   onToggleHighlightEdit() {
     if (this.data.isEditingHighlights) {
@@ -741,12 +774,14 @@ Page({
     });
   },
 
-  // --- 海报 2.5 Canvas 真图高清预览（纯本地渲染 + 会话缓存） ---
-  getPosterCacheKey(mode, template) {
+  // --- 海报 2.6 Canvas 真图高清预览（纯本地渲染 + 会话缓存 + 二维码开关） ---
+  getPosterCacheKey(mode, template, showQrCode) {
     const tags = Array.isArray(this.data.highlightTags) ? this.data.highlightTags.join(',') : '';
+    const qrFlag = typeof showQrCode === 'boolean' ? showQrCode : this.data.posterShowQrCode;
     return [
       mode,
       template,
+      qrFlag ? 'qr1' : 'qr0',
       this.data.podcastCover || '',
       this.data.podcastTitle || '',
       this.data.highlightQuote || '',
@@ -755,7 +790,8 @@ Page({
     ].join('|');
   },
 
-  renderPosterFile(mode, template) {
+  renderPosterFile(mode, template, showQrCode) {
+    const qrFlag = typeof showQrCode === 'boolean' ? showQrCode : this.data.posterShowQrCode;
     return new Promise((resolve, reject) => {
       wx.createSelectorQuery()
         .select('#posterCanvas')
@@ -774,7 +810,8 @@ Page({
               podcastTitle: this.data.podcastTitle,
               highlightQuote: this.data.highlightQuote,
               highlightSummary: this.data.highlightSummary,
-              highlightTags: this.data.highlightTags
+              highlightTags: this.data.highlightTags,
+              showQrCode: qrFlag
             });
             resolve(output);
           } catch (err) {
@@ -794,10 +831,11 @@ Page({
     };
   },
 
-  async refreshPosterPreview(mode, template) {
+  async refreshPosterPreview(mode, template, showQrCode) {
     const targetMode = mode || this.data.posterMode;
     const targetTemplate = template || this.data.posterTemplate;
-    const cacheKey = this.getPosterCacheKey(targetMode, targetTemplate);
+    const targetQr = typeof showQrCode === 'boolean' ? showQrCode : this.data.posterShowQrCode;
+    const cacheKey = this.getPosterCacheKey(targetMode, targetTemplate, targetQr);
     const cached = this._posterCache[cacheKey];
 
     if (cached && cached.tempFilePath) {
@@ -806,6 +844,7 @@ Page({
       this.setData({
         posterMode: targetMode,
         posterTemplate: targetTemplate,
+        posterShowQrCode: targetQr,
         posterPreviewUrl: cached.tempFilePath,
         posterPreviewWidthRpx: cached.previewWidthRpx,
         posterPreviewHeightRpx: cached.previewHeightRpx,
@@ -819,12 +858,13 @@ Page({
     this.setData({
       posterMode: targetMode,
       posterTemplate: targetTemplate,
+      posterShowQrCode: targetQr,
       isRenderingPosterPreview: true,
       posterPreviewError: ''
     });
 
     try {
-      const output = await this.renderPosterFile(targetMode, targetTemplate);
+      const output = await this.renderPosterFile(targetMode, targetTemplate, targetQr);
       const { previewWidthRpx, previewHeightRpx } = this.computePreviewSize(output.width, output.height);
       const entry = {
         tempFilePath: output.tempFilePath,
@@ -857,7 +897,8 @@ Page({
   onShowPosterPanel() {
     const mode = this.data.posterMode || 'quote';
     const template = this.data.posterTemplate || 'clean';
-    const cacheKey = this.getPosterCacheKey(mode, template);
+    const showQrCode = this.data.posterShowQrCode;
+    const cacheKey = this.getPosterCacheKey(mode, template, showQrCode);
     const cached = this._posterCache[cacheKey];
 
     if (cached && cached.tempFilePath) {
@@ -877,7 +918,7 @@ Page({
       posterPreviewUrl: '',
       posterPreviewError: ''
     }, () => {
-      this.refreshPosterPreview(mode, template);
+      this.refreshPosterPreview(mode, template, showQrCode);
     });
   },
 
@@ -892,32 +933,36 @@ Page({
   onSelectPosterMode(e) {
     const mode = (e.detail && e.detail.mode === 'card') ? 'card' : 'quote';
     if (mode === this.data.posterMode && this.data.posterPreviewUrl) return;
-    this.refreshPosterPreview(mode, this.data.posterTemplate);
+    this.refreshPosterPreview(mode, this.data.posterTemplate, this.data.posterShowQrCode);
   },
 
   onSelectPosterTemplate(e) {
     const template = e.detail && e.detail.template;
     if (!template) return;
     if (template === this.data.posterTemplate && this.data.posterPreviewUrl) return;
-    this.refreshPosterPreview(this.data.posterMode, template);
+    this.refreshPosterPreview(this.data.posterMode, template, this.data.posterShowQrCode);
+  },
+
+  onTogglePosterQrCode() {
+    this.refreshPosterPreview(this.data.posterMode, this.data.posterTemplate, !this.data.posterShowQrCode);
   },
 
   onRetryPosterPreview() {
-    this.refreshPosterPreview(this.data.posterMode, this.data.posterTemplate);
+    this.refreshPosterPreview(this.data.posterMode, this.data.posterTemplate, this.data.posterShowQrCode);
   },
 
   async ensureCurrentPosterFile() {
-    const cacheKey = this.getPosterCacheKey(this.data.posterMode, this.data.posterTemplate);
+    const cacheKey = this.getPosterCacheKey(this.data.posterMode, this.data.posterTemplate, this.data.posterShowQrCode);
     const cached = this._posterCache[cacheKey];
     if (cached && cached.tempFilePath) {
       return cached;
     }
-    return this.refreshPosterPreview(this.data.posterMode, this.data.posterTemplate);
+    return this.refreshPosterPreview(this.data.posterMode, this.data.posterTemplate, this.data.posterShowQrCode);
   },
 
   async onPreviewPosterTap() {
     if (this.data.isSavingPoster) return;
-    let entry = this._posterCache[this.getPosterCacheKey(this.data.posterMode, this.data.posterTemplate)];
+    let entry = this._posterCache[this.getPosterCacheKey(this.data.posterMode, this.data.posterTemplate, this.data.posterShowQrCode)];
     if (!entry || !entry.tempFilePath) {
       wx.showLoading({ title: '正在生成海报...' });
       entry = await this.ensureCurrentPosterFile();
@@ -934,7 +979,7 @@ Page({
   async onSavePosterTap() {
     if (this.data.isSavingPoster) return;
     this.setData({ isSavingPoster: true });
-    let entry = this._posterCache[this.getPosterCacheKey(this.data.posterMode, this.data.posterTemplate)];
+    let entry = this._posterCache[this.getPosterCacheKey(this.data.posterMode, this.data.posterTemplate, this.data.posterShowQrCode)];
     if (!entry || !entry.tempFilePath) {
       wx.showLoading({ title: '正在生成海报...' });
       entry = await this.ensureCurrentPosterFile();
@@ -962,7 +1007,12 @@ Page({
   },
 
   onCloseHistory() {
-    this.setData({ showHistoryPopup: false });
+    const patch = { showHistoryPopup: false };
+    if (this.data.historyKeyword) {
+      patch.historyKeyword = '';
+      patch.displayedHistory = this.filterHistoryList(this.data.historyList, this.data.historyTab, '');
+    }
+    this.setData(patch);
   },
 
   preventClose() {},
@@ -972,7 +1022,22 @@ Page({
     const list = this.data.historyList;
     this.setData({
       historyTab: tab,
-      displayedHistory: tab === 'starred' ? list.filter((item) => item.starred) : list
+      displayedHistory: this.filterHistoryList(list, tab, this.data.historyKeyword)
+    });
+  },
+
+  onHistorySearchInput(e) {
+    const keyword = e.detail.value || '';
+    this.setData({
+      historyKeyword: keyword,
+      displayedHistory: this.filterHistoryList(this.data.historyList, this.data.historyTab, keyword)
+    });
+  },
+
+  onClearHistorySearch() {
+    this.setData({
+      historyKeyword: '',
+      displayedHistory: this.filterHistoryList(this.data.historyList, this.data.historyTab, '')
     });
   },
 
@@ -1063,7 +1128,7 @@ Page({
             wx.showToast({ title: '已保留收藏并清空历史', icon: 'none' });
           } else if (res.cancel) {
             this.refreshHistoryState(clearHistory({ keepStarred: false }));
-            this.setData({ showHistoryPopup: false });
+            this.setData({ showHistoryPopup: false, historyKeyword: '' });
             wx.showToast({ title: '已全部清空', icon: 'none' });
           }
         }
@@ -1078,7 +1143,7 @@ Page({
       success: (res) => {
         if (res.confirm) {
           this.refreshHistoryState(clearHistory({ keepStarred: false }));
-          this.setData({ showHistoryPopup: false });
+          this.setData({ showHistoryPopup: false, historyKeyword: '' });
           wx.showToast({ title: '已清空', icon: 'none' });
         }
       }

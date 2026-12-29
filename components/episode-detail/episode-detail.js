@@ -20,6 +20,9 @@ Component({
     isEditingHighlights: { type: Boolean, value: false },
     shownote: { type: String, value: '' },
     shownotePreview: { type: String, value: '' },
+    shownoteChapters: { type: Array, value: [] },
+    shownoteChaptersPreview: { type: Array, value: [] },
+    shownoteHasChapters: { type: Boolean, value: false },
     shownoteCanExpand: { type: Boolean, value: false },
     shownoteExpanded: { type: Boolean, value: false },
     safeAreaBottom: { type: Number, value: 0 }
@@ -61,6 +64,9 @@ Component({
     },
     onToggleShownoteTap() {
       this.triggerEvent('toggleshownote');
+    },
+    onCopyTimelineTap() {
+      this.triggerEvent('copytimeline');
     },
     onCopyLinkTap() {
       this.triggerEvent('copylink');

@@ -1,8 +1,38 @@
-// utils/podcast.js - 播客链接解析、标题清洗、安全区与常量工具模块
+// utils/podcast.js - 播客链接解析、标题清洗、安全区与环境分流常量工具模块
 
-const API_BASE = 'https://zhaixingyi.painkiller.top';
+const PROD_API_BASE = 'https://zhaixingyi.painkiller.top';
+const DEV_API_BASE = 'https://zhaixingyi.painkiller.top/dev';
 const CLIENT_VERSION = '0.8.0';
 const TONGYI_ARTICLE_URL = 'https://mp.weixin.qq.com/s/w8O2PB-8hA5u27T7UuX7oQ';
+
+/**
+ * 根据微信运行环境自动分流后端地址：
+ * - develop（开发者工具）/ trial（体验版）→ /dev 开发测试线
+ * - release（正式版）或异常兜底 → 生产线上线
+ * @returns {{envVersion: string, apiEnv: 'dev'|'prod', apiBase: string}}
+ */
+function resolveApiEnv() {
+  let envVersion = 'release';
+  try {
+    if (typeof wx !== 'undefined' && typeof wx.getAccountInfoSync === 'function') {
+      const info = wx.getAccountInfoSync();
+      if (info && info.miniProgram && info.miniProgram.envVersion) {
+        envVersion = info.miniProgram.envVersion;
+      }
+    }
+  } catch (e) {
+    envVersion = 'release';
+  }
+
+  if (envVersion === 'develop' || envVersion === 'trial') {
+    return { envVersion, apiEnv: 'dev', apiBase: DEV_API_BASE };
+  }
+  return { envVersion, apiEnv: 'prod', apiBase: PROD_API_BASE };
+}
+
+const RUNTIME_API = resolveApiEnv();
+const API_BASE = RUNTIME_API.apiBase;
+const API_ENV = RUNTIME_API.apiEnv;
 
 /**
  * 清洗小宇宙网页标题末尾冗余后缀（兜底处理未升级的线上后端返回）
@@ -169,7 +199,11 @@ function parseTagsText(value) {
 }
 
 module.exports = {
+  PROD_API_BASE,
+  DEV_API_BASE,
   API_BASE,
+  API_ENV,
+  resolveApiEnv,
   CLIENT_VERSION,
   TONGYI_ARTICLE_URL,
   cleanPodcastTitle,

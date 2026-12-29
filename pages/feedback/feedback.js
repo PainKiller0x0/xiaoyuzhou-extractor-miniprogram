@@ -1,4 +1,6 @@
 // pages/feedback/feedback.js
+const { API_BASE } = require('../../utils/podcast');
+
 Page({
 
   /**
@@ -29,7 +31,7 @@ Page({
   submitFeedbackToServer(feedbackContent) {
     return new Promise((resolve, reject) => {
       wx.request({
-        url: 'https://zhaixingyi.painkiller.top/api/submitFeedback',
+        url: `${API_BASE}/api/submitFeedback`,
         method: 'POST',
         data: { feedbackContent },
         header: { 'content-type': 'application/json' },

@@ -37,6 +37,7 @@ Component({
   },
 
   methods: {
+    preventBubble() {},
     onCloseTap() {
       this.triggerEvent('close');
     },

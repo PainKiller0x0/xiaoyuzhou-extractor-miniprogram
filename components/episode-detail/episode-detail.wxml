@@ -55,7 +55,7 @@
         </view>
 
         <!-- 极简迷你试听条（点击封面播放或点击时间轴章节后平滑出现） -->
-        <view class="mini-audio-bar" wx:if="{{audioActivated}}">
+        <view class="mini-audio-bar" wx:if="{{audioActivated}}" catchtap="preventBubble">
           <view class="audio-play-btn {{audioPlaying ? 'audio-play-btn--playing' : ''}}" bindtap="onToggleAudioTap">
             <text>{{audioLoading ? '…' : (audioPlaying ? '❚❚' : '▶')}}</text>
           </view>
@@ -68,7 +68,7 @@
             disabled="{{audioDurationSec <= 0}}"
             activeColor="#3A8DFF"
             backgroundColor="#e6ecf0"
-            block-size="14"
+            block-size="16"
             block-color="#3A8DFF"
             bindchanging="onAudioSliderChanging"
             bindchange="onAudioSliderChange"

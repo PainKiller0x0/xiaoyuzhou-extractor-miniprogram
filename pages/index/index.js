@@ -763,71 +763,74 @@ Page({
     });
   },
 
-  // --- 迷你试听条引擎（单实例懒加载 + 直连源站 CDN + 防串音） ---
+  // --- 迷你试听条引擎（基于 BackgroundAudioManager 流式播放，支持长播客与拖动定位） ---
   ensureAudioContext() {
-    if (this._audioCtx) return this._audioCtx;
-    if (typeof wx.setInnerAudioOption === 'function') {
-      try {
-        // 兼容 iPhone 侧边静音键下正常试听播客音频
-        wx.setInnerAudioOption({ obeyMuteSwitch: false });
-      } catch (e) {}
-    }
+    if (this._audioCtx && this._audioBound) return this._audioCtx;
+    const bam = wx.getBackgroundAudioManager();
+    this._audioCtx = bam;
+    if (this._audioBound) return bam;
+    this._audioBound = true;
 
-    const ctx = wx.createInnerAudioContext();
-    ctx.autoplay = false;
+    const isActive = () => Boolean(this._audioSrc && this.data.audioActivated);
 
-    ctx.onWaiting(() => {
-      if (this._audioCtx !== ctx) return;
+    const syncDurationPatch = (patch) => {
+      if (bam.duration > 0) {
+        const dur = Math.floor(bam.duration);
+        if (dur !== this._lastReportedDur) {
+          this._lastReportedDur = dur;
+          patch.audioDurationSec = dur;
+          patch.audioDurationText = formatAudioTime(dur);
+        }
+      }
+      return patch;
+    };
+
+    const consumePendingSeek = () => {
+      if (typeof this._pendingSeekSec !== 'number') return;
+      const seekTarget = this._pendingSeekSec;
+      this._pendingSeekSec = null;
+      if (Math.abs((bam.currentTime || 0) - seekTarget) > 3) {
+        try {
+          bam.seek(seekTarget);
+        } catch (e) {}
+      }
+    };
+
+    bam.onWaiting(() => {
+      if (!isActive()) return;
       this.setData({ audioLoading: true });
     });
 
-    ctx.onCanplay(() => {
-      if (this._audioCtx !== ctx) return;
-      const patch = { audioLoading: false };
-      if (ctx.duration > 0) {
-        const dur = Math.floor(ctx.duration);
-        patch.audioDurationSec = dur;
-        patch.audioDurationText = formatAudioTime(dur);
-        this._lastReportedDur = dur;
-      }
+    bam.onCanplay(() => {
+      if (!isActive()) return;
+      const patch = syncDurationPatch({ audioLoading: false });
       this.setData(patch);
-      if (typeof this._pendingSeekSec === 'number') {
-        const seekTarget = this._pendingSeekSec;
-        this._pendingSeekSec = null;
-        try {
-          ctx.seek(seekTarget);
-        } catch (e) {}
-      }
+      consumePendingSeek();
     });
 
-    ctx.onPlay(() => {
-      if (this._audioCtx !== ctx) return;
+    bam.onPlay(() => {
+      if (!isActive()) return;
       try {
-        // 防止 iOS 切源或首次起播时倍速复位
-        ctx.playbackRate = this.data.audioRate || 1;
+        // 防止切源或首次起播时倍速复位
+        bam.playbackRate = this.data.audioRate || 1;
       } catch (e) {}
-      if (typeof this._pendingSeekSec === 'number') {
-        const seekTarget = this._pendingSeekSec;
-        this._pendingSeekSec = null;
-        try {
-          ctx.seek(seekTarget);
-        } catch (e) {}
-      }
-      this.setData({ audioPlaying: true, audioLoading: false });
+      consumePendingSeek();
+      const patch = syncDurationPatch({ audioPlaying: true, audioLoading: false });
+      this.setData(patch);
     });
 
-    ctx.onPause(() => {
-      if (this._audioCtx !== ctx) return;
+    bam.onPause(() => {
+      if (!isActive()) return;
       this.setData({ audioPlaying: false, audioLoading: false });
     });
 
-    ctx.onStop(() => {
-      if (this._audioCtx !== ctx) return;
+    bam.onStop(() => {
+      if (!isActive()) return;
       this.setData({ audioPlaying: false, audioLoading: false });
     });
 
-    ctx.onEnded(() => {
-      if (this._audioCtx !== ctx) return;
+    bam.onEnded(() => {
+      if (!isActive()) return;
       this._lastReportedSec = 0;
       this.setData({
         audioPlaying: false,
@@ -837,10 +840,10 @@ Page({
       });
     });
 
-    ctx.onTimeUpdate(() => {
-      if (this._audioCtx !== ctx || this._isDraggingSlider) return;
-      const cur = Math.floor(ctx.currentTime || 0);
-      const dur = ctx.duration > 0 ? Math.floor(ctx.duration) : 0;
+    bam.onTimeUpdate(() => {
+      if (!isActive() || this._isDraggingSlider) return;
+      const cur = Math.floor(bam.currentTime || 0);
+      const dur = bam.duration > 0 ? Math.floor(bam.duration) : 0;
       // 按秒节流，避免高频 setData 占用渲染线程
       if (cur === this._lastReportedSec && dur === this._lastReportedDur) return;
       const patch = {};
@@ -859,16 +862,38 @@ Page({
       }
     });
 
-    ctx.onError((err) => {
-      if (this._audioCtx !== ctx) return;
+    bam.onError((err) => {
+      if (!isActive()) return;
       console.warn('[试听播放器] 音频播放异常', err);
       this._pendingSeekSec = null;
       this.setData({ audioPlaying: false, audioLoading: false });
       wx.showToast({ title: '音频加载失败', icon: 'none', duration: 1500 });
     });
 
-    this._audioCtx = ctx;
-    return ctx;
+    return bam;
+  },
+
+  startBackgroundAudio(src, startSec = 0) {
+    const bam = this.ensureAudioContext();
+    this._audioSrc = src;
+    this._lastReportedSec = startSec > 0 ? startSec : -1;
+    this._lastReportedDur = -1;
+    this._pendingSeekSec = startSec > 0 ? startSec : null;
+
+    // 必须先设置元数据再赋值 src，赋值 src 会自动开始流式播放
+    bam.title = this.data.podcastTitle || '播客试听';
+    bam.epname = this.data.podcastName || this.data.detailPlatformLabel || '摘星译';
+    bam.singer = this.data.detailPlatformLabel || '摘星译';
+    if (this.data.podcastCover) {
+      bam.coverImgUrl = this.data.podcastCover;
+    }
+    try {
+      bam.startTime = startSec > 0 ? startSec : 0;
+    } catch (e) {}
+    try {
+      bam.playbackRate = this.data.audioRate || 1;
+    } catch (e) {}
+    bam.src = src;
   },
 
   stopAndResetAudio() {
@@ -876,12 +901,13 @@ Page({
     this._isDraggingSlider = false;
     this._lastReportedSec = -1;
     this._lastReportedDur = -1;
-    if (this._audioCtx) {
+    const hadSrc = Boolean(this._audioSrc);
+    this._audioSrc = '';
+    if (this._audioCtx && hadSrc) {
       try {
         this._audioCtx.stop();
       } catch (e) {}
     }
-    this._audioSrc = '';
     if (this.data.audioActivated || this.data.audioPlaying || this.data.audioLoading) {
       this.setData({
         audioActivated: false,
@@ -898,13 +924,8 @@ Page({
   },
 
   destroyAudioContext() {
+    // BackgroundAudioManager 为全局单例，无需调用 destroy()
     this.stopAndResetAudio();
-    if (this._audioCtx) {
-      try {
-        this._audioCtx.destroy();
-      } catch (e) {}
-      this._audioCtx = null;
-    }
   },
 
   onToggleAudio() {
@@ -913,19 +934,16 @@ Page({
       wx.showToast({ title: '暂无可试听音频', icon: 'none' });
       return;
     }
-    const ctx = this.ensureAudioContext();
+    const bam = this.ensureAudioContext();
     if (this._audioSrc === src && this.data.audioActivated) {
       if (this.data.audioPlaying) {
-        ctx.pause();
+        bam.pause();
       } else {
-        ctx.play();
+        bam.play();
       }
       return;
     }
 
-    this._audioSrc = src;
-    this._lastReportedSec = -1;
-    this._lastReportedDur = -1;
     this.setData({
       audioActivated: true,
       audioLoading: true,
@@ -935,11 +953,7 @@ Page({
       audioCurrentText: '00:00',
       audioDurationText: '--:--'
     });
-    ctx.src = src;
-    try {
-      ctx.playbackRate = this.data.audioRate || 1;
-    } catch (e) {}
-    ctx.play();
+    this.startBackgroundAudio(src, 0);
   },
 
   onAudioSliderChanging(e) {
@@ -988,7 +1002,7 @@ Page({
     const src = this.data.resultUrl;
     if (!src) return;
 
-    const ctx = this.ensureAudioContext();
+    const bam = this.ensureAudioContext();
     this._lastReportedSec = sec;
     const isSameSrc = this._audioSrc === src && this.data.audioActivated;
     this.setData({
@@ -999,21 +1013,15 @@ Page({
     });
 
     if (!isSameSrc) {
-      this._audioSrc = src;
-      this._pendingSeekSec = sec;
-      ctx.src = src;
-      try {
-        ctx.playbackRate = this.data.audioRate || 1;
-      } catch (e2) {}
-      ctx.play();
+      this.startBackgroundAudio(src, sec);
     } else {
       try {
-        ctx.seek(sec);
+        bam.seek(sec);
       } catch (err) {
         this._pendingSeekSec = sec;
       }
       if (!this.data.audioPlaying) {
-        ctx.play();
+        bam.play();
       }
     }
     wx.showToast({ title: `跳至 ${timeStr}`, icon: 'none', duration: 1000 });

@@ -32,7 +32,8 @@ Component({
     audioDurationSec: { type: Number, value: 0 },
     audioCurrentText: { type: String, value: '00:00' },
     audioDurationText: { type: String, value: '--:--' },
-    audioRateLabel: { type: String, value: '1x' },
+    showNoteFormatMenu: { type: Boolean, value: false },
+    noteExportFormat: { type: String, value: 'markdown' },
     safeAreaBottom: { type: Number, value: 0 }
   },
 
@@ -86,9 +87,6 @@ Component({
     onAudioSliderChange(e) {
       this.triggerEvent('audiosliderchange', { value: e.detail.value });
     },
-    onCycleAudioRateTap() {
-      this.triggerEvent('cycleaudiorate');
-    },
     onSeekChapterTap(e) {
       const time = e.currentTarget.dataset.time;
       if (time) this.triggerEvent('seekchapter', { time });
@@ -112,6 +110,13 @@ Component({
         return;
       }
       this.triggerEvent('copynote');
+    },
+    onCloseNoteMenuTap() {
+      this.triggerEvent('closenotemenu');
+    },
+    onSelectNoteFormatTap(e) {
+      const format = e.currentTarget.dataset.format === 'flomo' ? 'flomo' : 'markdown';
+      this.triggerEvent('selectnoteformat', { format });
     },
     onCopyAndNavTap() {
       this.triggerEvent('copyandnav');

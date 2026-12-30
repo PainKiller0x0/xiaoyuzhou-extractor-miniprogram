@@ -32,7 +32,6 @@ const {
 
 const POSTER_PREVIEW_MAX_W = 460;
 const POSTER_PREVIEW_MAX_H = 740;
-const AUDIO_RATES = [1, 1.25, 1.5, 2];
 const NOTE_FORMAT_KEY = 'zxy_note_export_format';
 
 Page({
@@ -106,8 +105,10 @@ Page({
     audioDurationSec: 0,
     audioCurrentText: '00:00',
     audioDurationText: '--:--',
-    audioRate: 1,
-    audioRateLabel: '1x'
+
+    // 笔记格式轻浮层状态
+    showNoteFormatMenu: false,
+    noteExportFormat: 'markdown'
   },
 
   onLoad(options = {}) {
@@ -129,9 +130,10 @@ Page({
     this.setData({
       safeAreaBottom: metrics.safeAreaBottom,
       containerPaddingBottom: metrics.containerPaddingBottom,
+      noteExportFormat: this.getNoteExportFormat(),
       historyList: list,
       starredCount,
-      displayedHistory: list
+      displayedHistory: this.filterHistoryList(list, this.data.historyTab, '')
     });
 
     // 兼容带参分享卡片直接落地首页并秒弹对应单集详情
@@ -450,7 +452,8 @@ Page({
         highlightTags: tags,
         highlightTagsText: tags.join('，'),
         isLoadingHighlights: false,
-        isEditingHighlights: false
+        isEditingHighlights: false,
+        showNoteFormatMenu: false
       }
     ), () => {
       if (!cached.highlightReady && shownoteState.shownote) {
@@ -500,7 +503,8 @@ Page({
         highlightTags: [],
         highlightTagsText: '',
         isLoadingHighlights: false,
-        isEditingHighlights: false
+        isEditingHighlights: false,
+        showNoteFormatMenu: false
       }
     ));
     this.fetchEpisodeFromServer(sourceUrl, platformInfo, sessionId);
@@ -641,7 +645,8 @@ Page({
     this.stopAndResetAudio();
     this.setData({
       showResultSheet: false,
-      showPosterPanel: false
+      showPosterPanel: false,
+      showNoteFormatMenu: false
     });
   },
 
@@ -650,11 +655,12 @@ Page({
     this.stopAndResetAudio();
     this._detailSessionId += 1;
     this._posterRenderSeq += 1;
-    if (this.data.showResultSheet || this.data.showPosterPanel || this.data.isShareLanding) {
+    if (this.data.showResultSheet || this.data.showPosterPanel || this.data.isShareLanding || this.data.showNoteFormatMenu) {
       this.setData({
         showResultSheet: false,
         showPosterPanel: false,
         isShareLanding: false,
+        showNoteFormatMenu: false,
         isRenderingPosterPreview: false
       });
     }
@@ -810,10 +816,6 @@ Page({
 
     bam.onPlay(() => {
       if (!isActive()) return;
-      try {
-        // 防止切源或首次起播时倍速复位
-        bam.playbackRate = this.data.audioRate || 1;
-      } catch (e) {}
       consumePendingSeek();
       const patch = syncDurationPatch({ audioPlaying: true, audioLoading: false });
       this.setData(patch);
@@ -890,9 +892,6 @@ Page({
     try {
       bam.startTime = startSec > 0 ? startSec : 0;
     } catch (e) {}
-    try {
-      bam.playbackRate = this.data.audioRate || 1;
-    } catch (e) {}
     bam.src = src;
   },
 
@@ -916,9 +915,7 @@ Page({
         audioCurrentSec: 0,
         audioDurationSec: 0,
         audioCurrentText: '00:00',
-        audioDurationText: '--:--',
-        audioRate: 1,
-        audioRateLabel: '1x'
+        audioDurationText: '--:--'
       });
     }
   },
@@ -979,20 +976,6 @@ Page({
     } catch (err) {
       this._pendingSeekSec = sec;
     }
-  },
-
-  onCycleAudioRate() {
-    const current = this.data.audioRate || 1;
-    const idx = AUDIO_RATES.indexOf(current);
-    const nextRate = AUDIO_RATES[(idx + 1) % AUDIO_RATES.length];
-    const nextLabel = `${nextRate}x`;
-    this.setData({ audioRate: nextRate, audioRateLabel: nextLabel });
-    if (this._audioCtx) {
-      try {
-        this._audioCtx.playbackRate = nextRate;
-      } catch (e) {}
-    }
-    wx.showToast({ title: `倍速 ${nextLabel}`, icon: 'none', duration: 900 });
   },
 
   onSeekChapter(e) {
@@ -1074,19 +1057,26 @@ Page({
   },
 
   onNoteFormatMenu() {
-    wx.showActionSheet({
-      itemList: [
-        '完整 Markdown（Obsidian / Notion）',
-        '精简卡片（Flomo / 备忘录）'
-      ],
-      success: (res) => {
-        const format = res.tapIndex === 1 ? 'flomo' : 'markdown';
-        try {
-          wx.setStorageSync(NOTE_FORMAT_KEY, format);
-        } catch (e) {}
-        this.copyNoteByFormat(format);
-      }
+    this.setData({
+      showNoteFormatMenu: true,
+      noteExportFormat: this.getNoteExportFormat()
     });
+  },
+
+  onCloseNoteFormatMenu() {
+    this.setData({ showNoteFormatMenu: false });
+  },
+
+  onSelectNoteFormat(e) {
+    const format = (e.detail && e.detail.format === 'flomo') ? 'flomo' : 'markdown';
+    try {
+      wx.setStorageSync(NOTE_FORMAT_KEY, format);
+    } catch (err) {}
+    this.setData({
+      noteExportFormat: format,
+      showNoteFormatMenu: false
+    });
+    this.copyNoteByFormat(format);
   },
 
   onCopyAndNavigateTap() {

@@ -1,5 +1,6 @@
 /* components/episode-detail/episode-detail.wxss - 播客详情底部弹层样式 */
 :host {
+  position: relative;
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -250,10 +251,11 @@
 }
 .audio-time {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 20rpx;
+  font-variant-numeric: tabular-nums;
+  font-size: 21rpx;
   color: #7f8c8d;
   flex-shrink: 0;
-  min-width: 72rpx;
+  min-width: 76rpx;
   white-space: nowrap;
   text-align: center;
 }
@@ -261,26 +263,7 @@
   flex: 1;
   min-width: 0;
   padding: 8rpx 0;
-  margin: 0 6rpx !important;
-}
-.audio-rate-btn {
-  flex-shrink: 0;
-  min-width: 58rpx;
-  height: 40rpx;
-  padding: 0 12rpx;
-  border-radius: 20rpx;
-  background-color: #f2f4f6;
-  color: #4a5a6a;
-  font-size: 20rpx;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-}
-.audio-rate-btn:active {
-  background-color: #dcecff;
-  color: #3A8DFF;
+  margin: 0 8rpx !important;
 }
 .podcast-title-group {
   flex: 1;
@@ -681,6 +664,86 @@
 }
 .toolbar-primary-btn:active {
   transform: scale(0.98);
+}
+
+/* 笔记格式轻浮层菜单（紧贴底部「📝 笔记」按钮上方） */
+.note-popover-mask {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 150;
+  background-color: rgba(15, 23, 42, 0.16);
+}
+.note-format-popover {
+  position: absolute;
+  left: 32rpx;
+  width: 472rpx;
+  padding: 18rpx 16rpx 16rpx;
+  border-radius: 28rpx;
+  background-color: #ffffff;
+  border: 1rpx solid rgba(226, 232, 240, 0.9);
+  box-shadow: 0 16rpx 44rpx rgba(28, 40, 51, 0.16);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+.note-popover-title {
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #95a5a6;
+  padding: 2rpx 14rpx 6rpx;
+}
+.note-format-option {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  padding: 16rpx 18rpx;
+  border-radius: 20rpx;
+  background-color: #f7f9fb;
+  border: 1rpx solid transparent;
+  box-sizing: border-box;
+}
+.note-format-option:active {
+  transform: scale(0.985);
+}
+.note-format-option--active {
+  background-color: #eef6ff;
+  border-color: rgba(58, 141, 255, 0.28);
+}
+.note-option-icon {
+  font-size: 30rpx;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.note-option-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+.note-option-name {
+  font-size: 27rpx;
+  font-weight: 700;
+  color: #1c2833;
+  line-height: 1.25;
+}
+.note-format-option--active .note-option-name {
+  color: #2471d8;
+}
+.note-option-desc {
+  font-size: 21rpx;
+  color: #7f8c8d;
+  line-height: 1.25;
+}
+.note-option-check {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #3A8DFF;
+  flex-shrink: 0;
 }
 
 @keyframes pulseDot {

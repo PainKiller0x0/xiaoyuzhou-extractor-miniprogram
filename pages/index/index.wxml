@@ -184,7 +184,8 @@
         audio-duration-sec="{{audioDurationSec}}"
         audio-current-text="{{audioCurrentText}}"
         audio-duration-text="{{audioDurationText}}"
-        audio-rate-label="{{audioRateLabel}}"
+        show-note-format-menu="{{showNoteFormatMenu}}"
+        note-export-format="{{noteExportFormat}}"
         safe-area-bottom="{{safeAreaBottom}}"
         bind:close="onCloseResultSheet"
         bind:gohome="onCloseResultSheet"
@@ -202,11 +203,12 @@
         bind:toggleaudio="onToggleAudio"
         bind:audiosliderchanging="onAudioSliderChanging"
         bind:audiosliderchange="onAudioSliderChange"
-        bind:cycleaudiorate="onCycleAudioRate"
         bind:seekchapter="onSeekChapter"
         bind:copylink="onCopyLinkOnly"
         bind:copynote="onCopyMarkdownNote"
         bind:noteformatmenu="onNoteFormatMenu"
+        bind:closenotemenu="onCloseNoteFormatMenu"
+        bind:selectnoteformat="onSelectNoteFormat"
         bind:copyandnav="onCopyAndNavigateTap"
       />
 

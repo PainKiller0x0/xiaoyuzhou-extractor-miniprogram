@@ -74,9 +74,6 @@
             bindchange="onAudioSliderChange"
           />
           <text class="audio-time">{{audioDurationText}}</text>
-          <view class="audio-rate-btn" bindtap="onCycleAudioRateTap">
-            <text>{{audioRateLabel}}</text>
-          </view>
         </view>
       </view>
 
@@ -205,5 +202,36 @@
     <button class="toolbar-primary-btn" bindtap="onCopyAndNavTap">
       <text>📋 复制 · 转写</text>
     </button>
+  </view>
+</view>
+
+<!-- 精致笔记格式轻浮层（替代系统丑陋 ActionSheet，长按「📝 笔记」浮出） -->
+<view class="note-popover-mask" wx:if="{{showNoteFormatMenu}}" bindtap="onCloseNoteMenuTap">
+  <view class="note-format-popover" catchtap="preventBubble" style="bottom: {{safeAreaBottom + 132}}rpx;">
+    <text class="note-popover-title">选择笔记格式 · 短按沿用</text>
+    <view
+      class="note-format-option {{noteExportFormat === 'markdown' ? 'note-format-option--active' : ''}}"
+      data-format="markdown"
+      bindtap="onSelectNoteFormatTap"
+    >
+      <text class="note-option-icon">📄</text>
+      <view class="note-option-body">
+        <text class="note-option-name">完整 Markdown</text>
+        <text class="note-option-desc">适配 Obsidian / Notion / 飞书</text>
+      </view>
+      <text class="note-option-check" wx:if="{{noteExportFormat === 'markdown'}}">✓</text>
+    </view>
+    <view
+      class="note-format-option {{noteExportFormat === 'flomo' ? 'note-format-option--active' : ''}}"
+      data-format="flomo"
+      bindtap="onSelectNoteFormatTap"
+    >
+      <text class="note-option-icon">✨</text>
+      <view class="note-option-body">
+        <text class="note-option-name">精简卡片</text>
+        <text class="note-option-desc">金句 + 要点 + 标签 · 适配 Flomo</text>
+      </view>
+      <text class="note-option-check" wx:if="{{noteExportFormat === 'flomo'}}">✓</text>
+    </view>
   </view>
 </view>

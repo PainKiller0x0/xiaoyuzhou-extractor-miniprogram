@@ -32,19 +32,51 @@
     </view>
 
     <block wx:elif="{{resultUrl}}">
-      <!-- 播客头部信息卡 -->
+      <!-- 播客头部信息卡（点击封面展开迷你试听条，直连源站 CDN） -->
       <view class="result-section-card content-card-base">
-        <image class="podcast-cover-mini" wx:if="{{podcastCover}}" src="{{podcastCover}}" mode="aspectFill"></image>
-        <view class="podcast-cover-mini podcast-cover-placeholder" wx:else>
-          <text>🎙</text>
+        <view class="result-header-row">
+          <view class="podcast-cover-wrap" bindtap="onToggleAudioTap">
+            <image class="podcast-cover-mini" wx:if="{{podcastCover}}" src="{{podcastCover}}" mode="aspectFill"></image>
+            <view class="podcast-cover-mini podcast-cover-placeholder" wx:else>
+              <text>🎙</text>
+            </view>
+            <view class="cover-play-badge {{audioPlaying ? 'cover-play-badge--playing' : ''}}">
+              <text>{{audioLoading ? '…' : (audioPlaying ? '❚❚' : '▶')}}</text>
+            </view>
+          </view>
+          <view class="podcast-title-group">
+            <text class="platform-badge">{{platformLabel}}</text>
+            <text class="podcast-title-text">{{podcastTitle}}</text>
+          </view>
+          <view class="star-toggle-btn {{starred ? 'star-toggle-btn--active' : ''}}" bindtap="onToggleStarTap">
+            <text class="star-toggle-icon">{{starred ? '★' : '☆'}}</text>
+            <text class="star-toggle-label">{{starred ? '已藏' : '收藏'}}</text>
+          </view>
         </view>
-        <view class="podcast-title-group">
-          <text class="platform-badge">{{platformLabel}}</text>
-          <text class="podcast-title-text">{{podcastTitle}}</text>
-        </view>
-        <view class="star-toggle-btn {{starred ? 'star-toggle-btn--active' : ''}}" bindtap="onToggleStarTap">
-          <text class="star-toggle-icon">{{starred ? '★' : '☆'}}</text>
-          <text class="star-toggle-label">{{starred ? '已藏' : '收藏'}}</text>
+
+        <!-- 极简迷你试听条（点击封面播放或点击时间轴章节后平滑出现） -->
+        <view class="mini-audio-bar" wx:if="{{audioActivated}}">
+          <view class="audio-play-btn {{audioPlaying ? 'audio-play-btn--playing' : ''}}" bindtap="onToggleAudioTap">
+            <text>{{audioLoading ? '…' : (audioPlaying ? '❚❚' : '▶')}}</text>
+          </view>
+          <text class="audio-time">{{audioCurrentText}}</text>
+          <slider
+            class="audio-slider"
+            min="0"
+            max="{{audioDurationSec > 0 ? audioDurationSec : 100}}"
+            value="{{audioDurationSec > 0 ? audioCurrentSec : 0}}"
+            disabled="{{audioDurationSec <= 0}}"
+            activeColor="#3A8DFF"
+            backgroundColor="#e6ecf0"
+            block-size="14"
+            block-color="#3A8DFF"
+            bindchanging="onAudioSliderChanging"
+            bindchange="onAudioSliderChange"
+          />
+          <text class="audio-time">{{audioDurationText}}</text>
+          <view class="audio-rate-btn" bindtap="onCycleAudioRateTap">
+            <text>{{audioRateLabel}}</text>
+          </view>
         </view>
       </view>
 
@@ -138,6 +170,8 @@
               class="chapter-row"
               wx:for="{{shownoteExpanded ? shownoteChapters : shownoteChaptersPreview}}"
               wx:key="index"
+              data-time="{{item.time}}"
+              bindtap="onSeekChapterTap"
             >
               <text class="chapter-time">{{item.time}}</text>
               <text class="chapter-text">{{item.text}}</text>
@@ -164,7 +198,7 @@
       <text class="toolbar-mini-icon">🔗</text>
       <text class="toolbar-mini-label">直链</text>
     </view>
-    <view class="toolbar-mini-btn" bindtap="onCopyMarkdownTap">
+    <view class="toolbar-mini-btn" bindtap="onCopyMarkdownTap" bindlongpress="onNoteLongPress">
       <text class="toolbar-mini-icon">📝</text>
       <text class="toolbar-mini-label">笔记</text>
     </view>

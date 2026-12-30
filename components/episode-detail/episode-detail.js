@@ -25,6 +25,14 @@ Component({
     shownoteHasChapters: { type: Boolean, value: false },
     shownoteCanExpand: { type: Boolean, value: false },
     shownoteExpanded: { type: Boolean, value: false },
+    audioActivated: { type: Boolean, value: false },
+    audioPlaying: { type: Boolean, value: false },
+    audioLoading: { type: Boolean, value: false },
+    audioCurrentSec: { type: Number, value: 0 },
+    audioDurationSec: { type: Number, value: 0 },
+    audioCurrentText: { type: String, value: '00:00' },
+    audioDurationText: { type: String, value: '--:--' },
+    audioRateLabel: { type: String, value: '1x' },
     safeAreaBottom: { type: Number, value: 0 }
   },
 
@@ -68,10 +76,40 @@ Component({
     onCopyTimelineTap() {
       this.triggerEvent('copytimeline');
     },
+    onToggleAudioTap() {
+      this.triggerEvent('toggleaudio');
+    },
+    onAudioSliderChanging(e) {
+      this.triggerEvent('audiosliderchanging', { value: e.detail.value });
+    },
+    onAudioSliderChange(e) {
+      this.triggerEvent('audiosliderchange', { value: e.detail.value });
+    },
+    onCycleAudioRateTap() {
+      this.triggerEvent('cycleaudiorate');
+    },
+    onSeekChapterTap(e) {
+      const time = e.currentTarget.dataset.time;
+      if (time) this.triggerEvent('seekchapter', { time });
+    },
     onCopyLinkTap() {
       this.triggerEvent('copylink');
     },
+    onNoteLongPress() {
+      // 防止长按松手后冒泡/连续触发短按复制
+      this._suppressNextNoteTap = true;
+      if (this._suppressTimer) clearTimeout(this._suppressTimer);
+      this._suppressTimer = setTimeout(() => {
+        this._suppressNextNoteTap = false;
+      }, 600);
+      this.triggerEvent('noteformatmenu');
+    },
     onCopyMarkdownTap() {
+      if (this._suppressNextNoteTap) {
+        this._suppressNextNoteTap = false;
+        if (this._suppressTimer) clearTimeout(this._suppressTimer);
+        return;
+      }
       this.triggerEvent('copynote');
     },
     onCopyAndNavTap() {

@@ -39,6 +39,33 @@ function buildMarkdownNote(data = {}) {
   return sections.join('\n\n');
 }
 
+/**
+ * 将播客高光导出为精简卡片笔记（适配 Flomo / 微信备忘录）
+ * @param {object} data 播客数据
+ * @returns {string}
+ */
+function buildFlomoNote(data = {}) {
+  const blocks = [];
+  const quote = (data.highlightQuote || '').trim();
+  const summary = (data.highlightSummary || '').trim();
+  const title = (data.title || '未知播客标题').trim();
+  const rawTags = Array.isArray(data.highlightTags) ? data.highlightTags.filter(Boolean) : [];
+
+  if (quote) blocks.push(`「${quote}」`);
+  if (summary) blocks.push(summary);
+
+  const sourceLines = [`🎧 ${title}`];
+  if (data.sourceUrl) sourceLines.push(data.sourceUrl);
+  blocks.push(sourceLines.join('\n'));
+
+  const tagSet = new Set(rawTags.map((t) => String(t).trim()).filter(Boolean));
+  tagSet.add('播客笔记');
+  blocks.push(Array.from(tagSet).map((t) => `#${t}`).join(' '));
+
+  return blocks.join('\n\n');
+}
+
 module.exports = {
-  buildMarkdownNote
+  buildMarkdownNote,
+  buildFlomoNote
 };

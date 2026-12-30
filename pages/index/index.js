@@ -1,4 +1,4 @@
-// pages/index/index.js - v0.8.0 极简首页 + 同页 page-container 底部秒弹详情 + Canvas 真图高清海报
+// pages/index/index.js - v0.8.2 极简首页 + 同页底部秒弹详情 + 迷你试听条 + 笔记双模式 + Canvas 真图高清海报
 const {
   API_BASE,
   CLIENT_VERSION,
@@ -6,6 +6,8 @@ const {
   cleanPodcastTitle,
   getPlatformInfo,
   extractEpisodeUrl,
+  formatAudioTime,
+  parseTimestampToSeconds,
   buildShownoteState,
   getSafeAreaMetricsSync,
   parseTagsText
@@ -20,7 +22,7 @@ const {
   getCachedExtractResult,
   setCachedExtractResult
 } = require('../../utils/storage');
-const { buildMarkdownNote } = require('../../utils/export');
+const { buildMarkdownNote, buildFlomoNote } = require('../../utils/export');
 const {
   POSTER_TEMPLATES,
   POSTER_MODES,
@@ -30,6 +32,8 @@ const {
 
 const POSTER_PREVIEW_MAX_W = 460;
 const POSTER_PREVIEW_MAX_H = 740;
+const AUDIO_RATES = [1, 1.25, 1.5, 2];
+const NOTE_FORMAT_KEY = 'zxy_note_export_format';
 
 Page({
   data: {
@@ -80,7 +84,7 @@ Page({
     isLoadingHighlights: false,
     isEditingHighlights: false,
 
-    // 海报 2.5 真图预览弹层状态
+    // 海报 2.6 真图预览弹层状态
     showPosterPanel: false,
     posterTemplate: 'clean',
     posterTemplates: POSTER_TEMPLATES,
@@ -92,7 +96,18 @@ Page({
     posterPreviewHeightRpx: 740,
     isRenderingPosterPreview: false,
     isSavingPoster: false,
-    posterPreviewError: ''
+    posterPreviewError: '',
+
+    // 迷你试听条状态（直连源站 CDN，不走服务器流量）
+    audioActivated: false,
+    audioPlaying: false,
+    audioLoading: false,
+    audioCurrentSec: 0,
+    audioDurationSec: 0,
+    audioCurrentText: '00:00',
+    audioDurationText: '--:--',
+    audioRate: 1,
+    audioRateLabel: '1x'
   },
 
   onLoad(options = {}) {
@@ -100,6 +115,12 @@ Page({
     this._detailSessionId = 0;
     this._posterCache = {};
     this._posterRenderSeq = 0;
+    this._audioCtx = null;
+    this._audioSrc = '';
+    this._isDraggingSlider = false;
+    this._pendingSeekSec = null;
+    this._lastReportedSec = -1;
+    this._lastReportedDur = -1;
 
     // 同步读取安全区与历史记录，避免首帧闪跳
     const metrics = getSafeAreaMetricsSync(80);
@@ -141,6 +162,10 @@ Page({
       patch.detailStarred = isItemStarred(detailKey);
     }
     this.setData(patch);
+  },
+
+  onUnload() {
+    this.destroyAudioContext();
   },
 
   filterHistoryList(list, tab, keyword) {
@@ -392,6 +417,7 @@ Page({
   },
 
   openCachedDetail(cached, sourceUrl, platformInfo, starred, extraPatch = {}) {
+    this.stopAndResetAudio();
     const sessionId = ++this._detailSessionId;
     const resolvedInfo = getPlatformInfo(cached.platform || sourceUrl);
     const cleanTitle = cleanPodcastTitle(cached.title);
@@ -447,6 +473,7 @@ Page({
       return;
     }
 
+    this.stopAndResetAudio();
     const sessionId = ++this._detailSessionId;
     this.setData(Object.assign(
       {},
@@ -611,6 +638,7 @@ Page({
   },
 
   onCloseResultSheet() {
+    this.stopAndResetAudio();
     this.setData({
       showResultSheet: false,
       showPosterPanel: false
@@ -618,7 +646,8 @@ Page({
   },
 
   onResultSheetAfterLeave() {
-    // 兼容用户侧滑/返回键关闭弹层，统一递增会话号作废过期请求
+    // 兼容用户侧滑/返回键关闭弹层，统一停止试听并作废过期请求
+    this.stopAndResetAudio();
     this._detailSessionId += 1;
     this._posterRenderSeq += 1;
     if (this.data.showResultSheet || this.data.showPosterPanel || this.data.isShareLanding) {
@@ -734,17 +763,274 @@ Page({
     });
   },
 
-  // --- 多出口操作栏 ---
-  onCopyLinkOnly() {
-    if (!this.data.resultUrl) return;
-    wx.setClipboardData({
-      data: this.data.resultUrl,
-      success: () => wx.showToast({ title: '已复制音频直链', icon: 'success', duration: 1400 })
+  // --- 迷你试听条引擎（单实例懒加载 + 直连源站 CDN + 防串音） ---
+  ensureAudioContext() {
+    if (this._audioCtx) return this._audioCtx;
+    if (typeof wx.setInnerAudioOption === 'function') {
+      try {
+        // 兼容 iPhone 侧边静音键下正常试听播客音频
+        wx.setInnerAudioOption({ obeyMuteSwitch: false });
+      } catch (e) {}
+    }
+
+    const ctx = wx.createInnerAudioContext();
+    ctx.autoplay = false;
+
+    ctx.onWaiting(() => {
+      if (this._audioCtx !== ctx) return;
+      this.setData({ audioLoading: true });
+    });
+
+    ctx.onCanplay(() => {
+      if (this._audioCtx !== ctx) return;
+      const patch = { audioLoading: false };
+      if (ctx.duration > 0) {
+        const dur = Math.floor(ctx.duration);
+        patch.audioDurationSec = dur;
+        patch.audioDurationText = formatAudioTime(dur);
+        this._lastReportedDur = dur;
+      }
+      this.setData(patch);
+      if (typeof this._pendingSeekSec === 'number') {
+        const seekTarget = this._pendingSeekSec;
+        this._pendingSeekSec = null;
+        try {
+          ctx.seek(seekTarget);
+        } catch (e) {}
+      }
+    });
+
+    ctx.onPlay(() => {
+      if (this._audioCtx !== ctx) return;
+      try {
+        // 防止 iOS 切源或首次起播时倍速复位
+        ctx.playbackRate = this.data.audioRate || 1;
+      } catch (e) {}
+      if (typeof this._pendingSeekSec === 'number') {
+        const seekTarget = this._pendingSeekSec;
+        this._pendingSeekSec = null;
+        try {
+          ctx.seek(seekTarget);
+        } catch (e) {}
+      }
+      this.setData({ audioPlaying: true, audioLoading: false });
+    });
+
+    ctx.onPause(() => {
+      if (this._audioCtx !== ctx) return;
+      this.setData({ audioPlaying: false, audioLoading: false });
+    });
+
+    ctx.onStop(() => {
+      if (this._audioCtx !== ctx) return;
+      this.setData({ audioPlaying: false, audioLoading: false });
+    });
+
+    ctx.onEnded(() => {
+      if (this._audioCtx !== ctx) return;
+      this._lastReportedSec = 0;
+      this.setData({
+        audioPlaying: false,
+        audioLoading: false,
+        audioCurrentSec: 0,
+        audioCurrentText: '00:00'
+      });
+    });
+
+    ctx.onTimeUpdate(() => {
+      if (this._audioCtx !== ctx || this._isDraggingSlider) return;
+      const cur = Math.floor(ctx.currentTime || 0);
+      const dur = ctx.duration > 0 ? Math.floor(ctx.duration) : 0;
+      // 按秒节流，避免高频 setData 占用渲染线程
+      if (cur === this._lastReportedSec && dur === this._lastReportedDur) return;
+      const patch = {};
+      if (cur !== this._lastReportedSec) {
+        this._lastReportedSec = cur;
+        patch.audioCurrentSec = cur;
+        patch.audioCurrentText = formatAudioTime(cur);
+      }
+      if (dur > 0 && dur !== this._lastReportedDur) {
+        this._lastReportedDur = dur;
+        patch.audioDurationSec = dur;
+        patch.audioDurationText = formatAudioTime(dur);
+      }
+      if (Object.keys(patch).length > 0) {
+        this.setData(patch);
+      }
+    });
+
+    ctx.onError((err) => {
+      if (this._audioCtx !== ctx) return;
+      console.warn('[试听播放器] 音频播放异常', err);
+      this._pendingSeekSec = null;
+      this.setData({ audioPlaying: false, audioLoading: false });
+      wx.showToast({ title: '音频加载失败', icon: 'none', duration: 1500 });
+    });
+
+    this._audioCtx = ctx;
+    return ctx;
+  },
+
+  stopAndResetAudio() {
+    this._pendingSeekSec = null;
+    this._isDraggingSlider = false;
+    this._lastReportedSec = -1;
+    this._lastReportedDur = -1;
+    if (this._audioCtx) {
+      try {
+        this._audioCtx.stop();
+      } catch (e) {}
+    }
+    this._audioSrc = '';
+    if (this.data.audioActivated || this.data.audioPlaying || this.data.audioLoading) {
+      this.setData({
+        audioActivated: false,
+        audioPlaying: false,
+        audioLoading: false,
+        audioCurrentSec: 0,
+        audioDurationSec: 0,
+        audioCurrentText: '00:00',
+        audioDurationText: '--:--',
+        audioRate: 1,
+        audioRateLabel: '1x'
+      });
+    }
+  },
+
+  destroyAudioContext() {
+    this.stopAndResetAudio();
+    if (this._audioCtx) {
+      try {
+        this._audioCtx.destroy();
+      } catch (e) {}
+      this._audioCtx = null;
+    }
+  },
+
+  onToggleAudio() {
+    const src = this.data.resultUrl;
+    if (!src) {
+      wx.showToast({ title: '暂无可试听音频', icon: 'none' });
+      return;
+    }
+    const ctx = this.ensureAudioContext();
+    if (this._audioSrc === src && this.data.audioActivated) {
+      if (this.data.audioPlaying) {
+        ctx.pause();
+      } else {
+        ctx.play();
+      }
+      return;
+    }
+
+    this._audioSrc = src;
+    this._lastReportedSec = -1;
+    this._lastReportedDur = -1;
+    this.setData({
+      audioActivated: true,
+      audioLoading: true,
+      audioPlaying: false,
+      audioCurrentSec: 0,
+      audioDurationSec: 0,
+      audioCurrentText: '00:00',
+      audioDurationText: '--:--'
+    });
+    ctx.src = src;
+    try {
+      ctx.playbackRate = this.data.audioRate || 1;
+    } catch (e) {}
+    ctx.play();
+  },
+
+  onAudioSliderChanging(e) {
+    this._isDraggingSlider = true;
+    const sec = Math.max(0, Math.floor((e.detail && e.detail.value) || 0));
+    this.setData({
+      audioCurrentSec: sec,
+      audioCurrentText: formatAudioTime(sec)
     });
   },
 
-  onCopyMarkdownNote() {
-    const markdown = buildMarkdownNote({
+  onAudioSliderChange(e) {
+    this._isDraggingSlider = false;
+    const sec = Math.max(0, Math.floor((e.detail && e.detail.value) || 0));
+    this._lastReportedSec = sec;
+    this.setData({
+      audioCurrentSec: sec,
+      audioCurrentText: formatAudioTime(sec)
+    });
+    if (!this._audioCtx || !this._audioSrc) return;
+    try {
+      this._audioCtx.seek(sec);
+    } catch (err) {
+      this._pendingSeekSec = sec;
+    }
+  },
+
+  onCycleAudioRate() {
+    const current = this.data.audioRate || 1;
+    const idx = AUDIO_RATES.indexOf(current);
+    const nextRate = AUDIO_RATES[(idx + 1) % AUDIO_RATES.length];
+    const nextLabel = `${nextRate}x`;
+    this.setData({ audioRate: nextRate, audioRateLabel: nextLabel });
+    if (this._audioCtx) {
+      try {
+        this._audioCtx.playbackRate = nextRate;
+      } catch (e) {}
+    }
+    wx.showToast({ title: `倍速 ${nextLabel}`, icon: 'none', duration: 900 });
+  },
+
+  onSeekChapter(e) {
+    const timeStr = e.detail && e.detail.time;
+    const sec = parseTimestampToSeconds(timeStr);
+    if (sec === null) return;
+    const src = this.data.resultUrl;
+    if (!src) return;
+
+    const ctx = this.ensureAudioContext();
+    this._lastReportedSec = sec;
+    const isSameSrc = this._audioSrc === src && this.data.audioActivated;
+    this.setData({
+      audioActivated: true,
+      audioCurrentSec: sec,
+      audioCurrentText: formatAudioTime(sec),
+      audioLoading: !isSameSrc
+    });
+
+    if (!isSameSrc) {
+      this._audioSrc = src;
+      this._pendingSeekSec = sec;
+      ctx.src = src;
+      try {
+        ctx.playbackRate = this.data.audioRate || 1;
+      } catch (e2) {}
+      ctx.play();
+    } else {
+      try {
+        ctx.seek(sec);
+      } catch (err) {
+        this._pendingSeekSec = sec;
+      }
+      if (!this.data.audioPlaying) {
+        ctx.play();
+      }
+    }
+    wx.showToast({ title: `跳至 ${timeStr}`, icon: 'none', duration: 1000 });
+  },
+
+  // --- 多出口操作栏（笔记支持短按直出 + 长按切换 Markdown / Flomo 并记忆偏好） ---
+  getNoteExportFormat() {
+    try {
+      const saved = wx.getStorageSync(NOTE_FORMAT_KEY);
+      return saved === 'flomo' ? 'flomo' : 'markdown';
+    } catch (e) {
+      return 'markdown';
+    }
+  },
+
+  copyNoteByFormat(format) {
+    const payload = {
       title: this.data.podcastTitle,
       platformLabel: this.data.detailPlatformLabel,
       podcastName: this.data.podcastName,
@@ -754,10 +1040,44 @@ Page({
       highlightSummary: this.data.highlightSummary,
       highlightTags: this.data.highlightTags,
       shownote: this.data.shownote
-    });
+    };
+    const isFlomo = format === 'flomo';
+    const text = isFlomo ? buildFlomoNote(payload) : buildMarkdownNote(payload);
     wx.setClipboardData({
-      data: markdown,
-      success: () => wx.showToast({ title: '已复制 Markdown 笔记', icon: 'success', duration: 1500 })
+      data: text,
+      success: () => wx.showToast({
+        title: isFlomo ? '已复制精简卡' : '已复制笔记',
+        icon: 'success',
+        duration: 1400
+      })
+    });
+  },
+
+  onCopyLinkOnly() {
+    if (!this.data.resultUrl) return;
+    wx.setClipboardData({
+      data: this.data.resultUrl,
+      success: () => wx.showToast({ title: '已复制音频直链', icon: 'success', duration: 1400 })
+    });
+  },
+
+  onCopyMarkdownNote() {
+    this.copyNoteByFormat(this.getNoteExportFormat());
+  },
+
+  onNoteFormatMenu() {
+    wx.showActionSheet({
+      itemList: [
+        '完整 Markdown（Obsidian / Notion）',
+        '精简卡片（Flomo / 备忘录）'
+      ],
+      success: (res) => {
+        const format = res.tapIndex === 1 ? 'flomo' : 'markdown';
+        try {
+          wx.setStorageSync(NOTE_FORMAT_KEY, format);
+        } catch (e) {}
+        this.copyNoteByFormat(format);
+      }
     });
   },
 
@@ -1052,6 +1372,7 @@ Page({
     }
 
     // 兼容早期仅保存了音频直链的历史记录，直接同页秒弹
+    this.stopAndResetAudio();
     this._detailSessionId += 1;
     this.setData(Object.assign(
       {},

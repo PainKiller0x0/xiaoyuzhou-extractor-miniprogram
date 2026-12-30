@@ -159,19 +159,30 @@
   border: 1rpx solid #bdc3c7;
 }
 
-/* 播客头部卡 */
+/* 播客头部卡 + 迷你试听条 */
 .result-section-card {
-  padding: 26rpx 28rpx;
+  padding: 24rpx 28rpx;
+  display: flex;
+  flex-direction: column;
+}
+.result-header-row {
+  width: 100%;
   display: flex;
   align-items: center;
   gap: 20rpx;
 }
+.podcast-cover-wrap {
+  position: relative;
+  width: 82rpx;
+  height: 82rpx;
+  flex-shrink: 0;
+}
 .podcast-cover-mini {
-  width: 76rpx;
-  height: 76rpx;
+  width: 82rpx;
+  height: 82rpx;
   border-radius: 18rpx;
   box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.08);
-  flex-shrink: 0;
+  display: block;
 }
 .podcast-cover-placeholder {
   background-color: #e9eff4;
@@ -179,6 +190,95 @@
   align-items: center;
   justify-content: center;
   font-size: 32rpx;
+}
+.cover-play-badge {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 18rpx;
+  background-color: rgba(20, 30, 42, 0.34);
+  color: #ffffff;
+  font-size: 22rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-left: 3rpx;
+  box-sizing: border-box;
+}
+.cover-play-badge--playing {
+  background-color: rgba(58, 141, 255, 0.56);
+  padding-left: 0;
+  font-size: 18rpx;
+  letter-spacing: 1rpx;
+}
+.podcast-cover-wrap:active .cover-play-badge {
+  background-color: rgba(20, 30, 42, 0.54);
+}
+.mini-audio-bar {
+  width: 100%;
+  margin-top: 20rpx;
+  padding-top: 16rpx;
+  border-top: 1rpx solid #edf1f4;
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  box-sizing: border-box;
+}
+.audio-play-btn {
+  width: 48rpx;
+  height: 48rpx;
+  border-radius: 50%;
+  background-color: #eef6ff;
+  color: #3A8DFF;
+  font-size: 18rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding-left: 2rpx;
+  box-sizing: border-box;
+}
+.audio-play-btn--playing {
+  background-color: #3A8DFF;
+  color: #ffffff;
+  padding-left: 0;
+  font-size: 15rpx;
+}
+.audio-time {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 20rpx;
+  color: #7f8c8d;
+  flex-shrink: 0;
+  min-width: 62rpx;
+  text-align: center;
+}
+.audio-slider {
+  flex: 1;
+  min-width: 0;
+  margin: 0 8rpx !important;
+}
+.audio-rate-btn {
+  flex-shrink: 0;
+  min-width: 58rpx;
+  height: 40rpx;
+  padding: 0 12rpx;
+  border-radius: 20rpx;
+  background-color: #f2f4f6;
+  color: #4a5a6a;
+  font-size: 20rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+.audio-rate-btn:active {
+  background-color: #dcecff;
+  color: #3A8DFF;
 }
 .podcast-title-group {
   flex: 1;
@@ -475,6 +575,12 @@
   display: flex;
   align-items: flex-start;
   gap: 14rpx;
+  padding: 6rpx 8rpx;
+  margin: 0 -8rpx;
+  border-radius: 12rpx;
+}
+.chapter-row:active {
+  background-color: #f2f6fa;
 }
 .chapter-time {
   flex-shrink: 0;

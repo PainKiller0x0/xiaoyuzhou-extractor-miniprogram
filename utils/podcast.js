@@ -2,7 +2,7 @@
 
 const PROD_API_BASE = 'https://zhaixingyi.painkiller.top';
 const DEV_API_BASE = 'https://zhaixingyi.painkiller.top/dev';
-const CLIENT_VERSION = '0.8.1';
+const CLIENT_VERSION = '0.8.2';
 const TONGYI_ARTICLE_URL = 'https://mp.weixin.qq.com/s/w8O2PB-8hA5u27T7UuX7oQ';
 
 /**
@@ -113,6 +113,39 @@ function extractEpisodeUrl(text) {
 function formatHistoryTime(date) {
   const pad = (n) => String(n).padStart(2, '0');
   return `${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/**
+ * 将秒数格式化为播放时间（MM:SS 或 H:MM:SS）
+ * @param {number} seconds 秒数
+ * @returns {string}
+ */
+function formatAudioTime(seconds) {
+  const num = Number(seconds);
+  if (!Number.isFinite(num) || num <= 0) return '00:00';
+  const total = Math.floor(num);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const pad = (n) => String(n).padStart(2, '0');
+  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+}
+
+/**
+ * 将时间戳字符串（MM:SS 或 H:MM:SS）解析为整数秒，非法返回 null
+ * @param {string} timeStr 时间戳字符串
+ * @returns {number|null}
+ */
+function parseTimestampToSeconds(timeStr) {
+  const parts = String(timeStr || '').trim().split(':').map((n) => Number(n));
+  if (parts.length !== 2 && parts.length !== 3) return null;
+  if (parts.some((n) => !Number.isInteger(n) || n < 0)) return null;
+  if (parts.length === 2) {
+    if (parts[1] >= 60) return null;
+    return parts[0] * 60 + parts[1];
+  }
+  if (parts[1] >= 60 || parts[2] >= 60) return null;
+  return parts[0] * 3600 + parts[1] * 60 + parts[2];
 }
 
 /**
@@ -253,6 +286,8 @@ module.exports = {
   getPlatformInfo,
   extractEpisodeUrl,
   formatHistoryTime,
+  formatAudioTime,
+  parseTimestampToSeconds,
   parseShownoteChapters,
   buildShownoteState,
   getSafeAreaMetricsSync,
